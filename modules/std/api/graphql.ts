@@ -1,7 +1,9 @@
-import { createApi, resolve } from "../core/expose.ts";
-import { transformer } from "../core/transformer.ts";
-import { byCode } from "../core/webpack.ts";
-import { Platform } from "./platform.ts";
+import { createApi } from "../core/late.ts";
+import { exportBySource, sourceOf } from "../core/match.ts";
+import { forEachModuleFactory, onModuleExecuted } from "../core/runtime/index.ts";
+import { onModuleDefined, onModuleRequireReady } from "../core/runtime/index.ts";
+import { deferStd, mappings } from "../core/scope.ts";
+import { platformReady } from "./platform.ts";
 
 export type GraphQLOp = "query" | "mutation";
 export type GraphQLDef<N extends string, O extends GraphQLOp> = {
@@ -19,31 +21,75 @@ export const GraphQLDefs = {
   mutation: {}
 } as GraphQLDefs;
 
-transformer(
-  (emit) => (str) => {
-    emit();
+const GRAPHQL_DEFINITION =
+  /new [\w$]+\.[\w$]+\("(?<name>\w+)","(?<operation>query|mutation)","(?<sha256Hash>[a-f0-9]{64})",null\)/g;
 
-    const matches = str.matchAll(
-      /(=new [a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*\("(?<name>\w+)","(?<operation>query|mutation)","(?<sha256Hash>[\w\d]{64})",null\))/g
+function addDefinition(operation: GraphQLOp, name: string, sha256Hash: string): void {
+  GraphQLDefs[operation][name] = { name, operation, sha256Hash, value: null };
+}
+
+function collectDefinitions(factory: unknown): void {
+  if (typeof factory !== "function") {
+    return;
+  }
+
+  for (const match of sourceOf(factory).matchAll(GRAPHQL_DEFINITION)) {
+    const { groups } = match;
+    if (!groups) continue;
+    addDefinition(
+      groups["operation"] as GraphQLOp,
+      groups["name"] as string,
+      groups["sha256Hash"] as string
     );
-    for (const match of matches) {
-      const { groups } = match;
-      if (!groups) continue;
-      const { name, operation, sha256Hash } = groups;
-      // @ts-expect-error
-      GraphQLDefs[operation][name] = {
-        name,
-        operation,
-        sha256Hash,
-        value: null
-      };
+  }
+}
+
+function scanDefinedModules(): void {
+  forEachModuleFactory((_id, factory) => collectDefinitions(factory));
+}
+
+deferStd(onModuleRequireReady(scanDefinedModules));
+
+deferStd(
+  onModuleDefined((_id, factory) => {
+    collectDefinitions(factory);
+  })
+);
+
+const isGraphQLDef = (value: unknown): value is GraphQLDef<string, GraphQLOp> => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const def = value as {
+    name?: unknown;
+    operation?: unknown;
+    sha256Hash?: unknown;
+    value?: unknown;
+  };
+
+  return (
+    typeof def.name === "string" &&
+    (def.operation === "query" || def.operation === "mutation") &&
+    typeof def.sha256Hash === "string" &&
+    def.sha256Hash.length === 64 &&
+    Object.hasOwn(def, "value") &&
+    Object.hasOwn(def, "sha256Hash")
+  );
+};
+
+deferStd(
+  onModuleExecuted((_id, exports) => {
+    if (!exports || typeof exports !== "object") {
+      return;
     }
 
-    return str;
-  },
-  {
-    glob: /.+\.js$/
-  }
+    for (const value of Object.values(exports)) {
+      if (isGraphQLDef(value)) {
+        GraphQLDefs[value.operation][value.name] = value;
+      }
+    }
+  })
 );
 
 export type GraphQLApi = {
@@ -52,14 +98,14 @@ export type GraphQLApi = {
   Handler: any;
 };
 
-const graphQL = createApi<Omit<GraphQLApi, "Request">>({
-  Context: resolve(byCode({ matches: ["subscription", "mutation"], mode: "all" })),
-  Handler: resolve(byCode("GraphQL subscriptions are not supported"))
+export const GraphQL = createApi<GraphQLApi>({
+  Request: platformReady.then((platform) => platform.getGraphQLLoader()),
+  Context: mappings.export<any>(
+    "api/graphql/context",
+    exportBySource({ matches: ["subscription", "mutation"], mode: "all" })
+  ),
+  Handler: mappings.export<any>(
+    "api/graphql/handler",
+    exportBySource("GraphQL subscriptions are not supported")
+  )
 });
-
-Object.defineProperty(graphQL, "Request", {
-  enumerable: true,
-  get: () => Platform.getGraphQLLoader()
-});
-
-export const GraphQL = graphQL as GraphQLApi;

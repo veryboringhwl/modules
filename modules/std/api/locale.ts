@@ -1,4 +1,5 @@
-import { byCode, byProps, resolveInto } from "../core/webpack.ts";
+import { exportByProps, exportBySource } from "../core/match.ts";
+import { mappings } from "../core/scope.ts";
 
 export type LocaleT = {
   initialize(options: {
@@ -27,14 +28,15 @@ export type LocaleT = {
 
 export let Locale: LocaleT;
 
-resolveInto<LocaleT>(byProps("getTranslations"), (value) => {
+mappings.onExport<LocaleT>("api/locale", exportByProps("getTranslations"), (value) => {
   Locale = value;
 });
 
 export let createUrlLocale: (locale: string) => Intl.Locale;
 
-resolveInto<(locale: string) => Intl.Locale>(
-  byCode({ matches: ["has", "baseName", "language"], mode: "all" }),
+mappings.onExport<(locale: string) => Intl.Locale>(
+  "api/locale/create-url-locale",
+  exportBySource({ matches: ["has", "baseName", "language"], mode: "all" }),
   (value) => {
     createUrlLocale = value;
   }

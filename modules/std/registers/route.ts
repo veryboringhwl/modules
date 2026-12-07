@@ -1,41 +1,30 @@
-import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
+import { replace } from "/hooks/patch.ts";
 
-import type { React } from "../libs/react.ts";
+import { getStdInternal } from "../core/internal.ts";
+import { Registry, registerRegistry } from "../core/registry.ts";
+import { createStdPatcher, deferStd } from "../core/scope.ts";
+
+import type React from "react";
 
 const registry = new Registry<React.ReactNode>();
-registerRegistry("route", registry);
+deferStd(registerRegistry("route", registry));
 
-declare global {
-  var __renderRoutes: any;
-}
+getStdInternal().__renderRoutes = () => registry.all();
 
-globalThis.__renderRoutes = () => registry.all();
-transformer(
-  (emit) => (str) => {
-    emit();
+const patch = createStdPatcher("std/route");
 
-    str = str.replace(
-      /(\(0,[a-zA-Z_$][\w$]*\.jsx\)\([a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*,\{[^{]*path:"\/search\/\*")/,
-      "...__renderRoutes(),$1"
-    );
-
-    return str;
-  },
-  {
-    glob: /^\/xpui-snapshot\.js/
-  }
+patch.module(
+  'path:"/search/*"',
+  "route",
+  replace(
+    /(\(0,[a-zA-Z_$][\w$]*\.jsx\)\([a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*,\{[^{]*path:"\/search\/\*")/,
+    "...globalThis.__Internal.__renderRoutes(),$1"
+  )
 );
 
-// use spicetify route to not have the topbar
-transformer(
-  (emit) => (str) => {
-    str = str.replace('["","/","/home/",', '["","/","/home/","/spicetify/*",');
-
-    emit();
-    return str;
-  },
-  {
-    glob: /^\/dwp-top-bar\.js/
-  }
+patch.module(
+  '["","/","/home/",',
+  "spicetify-topbar",
+  replace('["","/","/home/",', '["","/","/home/","/spicetify/*",'),
+  { lazy: true }
 );

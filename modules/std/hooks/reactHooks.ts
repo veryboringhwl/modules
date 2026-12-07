@@ -1,10 +1,12 @@
 import { Platform } from "../api/platform.ts";
-import { byCode, byProps, resolveInto, sourceOf } from "../core/webpack.ts";
+import { exportByProps, exportBySource, sourceOf } from "../core/match.ts";
+import { mappings } from "../core/scope.ts";
 
 export let DragHandler: Function;
 
-resolveInto<Function>(
-  byCode({ matches: ["dataTransfer", "data-dragging"], mode: "all" }),
+mappings.onExport<Function>(
+  "hooks/drag-handler",
+  exportBySource({ matches: ["dataTransfer", "data-dragging"], mode: "all" }),
   (value) => {
     DragHandler = value;
   }
@@ -12,32 +14,45 @@ resolveInto<Function>(
 
 export let usePanelAPI: Function;
 
-resolveInto<Function>(byCode({ matches: ["panelSend", "context"], mode: "all" }), (value) => {
-  usePanelAPI = value;
-});
+mappings.onExport<Function>(
+  "hooks/panel-api",
+  exportBySource({ matches: ["panelSend", "context"], mode: "all" }),
+  (value) => {
+    usePanelAPI = value;
+  }
+);
 
 export let useContextMenuState: Function;
 
-resolveInto<Function>(byCode("useContextMenuState"), (value) => {
-  useContextMenuState = value;
-});
+mappings.onExport<Function>(
+  "hooks/context-menu-state",
+  exportBySource("useContextMenuState"),
+  (value) => {
+    useContextMenuState = value;
+  }
+);
 
 export let imageAnalysis: Function;
 
-resolveInto<Function>(byCode(/![a-zA-Z_$][\w$]*\.isFallback|\{extractColor/), (value) => {
-  imageAnalysis = value;
-});
+mappings.onExport<Function>(
+  "hooks/image-analysis",
+  exportBySource(/![a-zA-Z_$][\w$]*\.isFallback|\{extractColor/),
+  (value) => {
+    imageAnalysis = value;
+  }
+);
 
 export let fallbackPreset: any;
 
-resolveInto<any>(byProps("colorDark"), (value) => {
+mappings.onExport<any>("hooks/fallback-preset", exportByProps("colorDark"), (value) => {
   fallbackPreset = value;
 });
 
 export let getPlayContext: Function;
 
-resolveInto<Function>(
-  byCode({ matches: ["referrerIdentifier", "usePlayContextItem"], mode: "all" }),
+mappings.onExport<Function>(
+  "hooks/play-context",
+  exportBySource({ matches: ["referrerIdentifier", "usePlayContextItem"], mode: "all" }),
   (value) => {
     getPlayContext = value;
   }
@@ -45,14 +60,19 @@ resolveInto<Function>(
 
 export let useTrackListColumns: Function;
 
-resolveInto<Function>(byCode("useTrackListColumns"), (value) => {
-  useTrackListColumns = value;
-});
+mappings.onExport<Function>(
+  "hooks/track-list-columns",
+  exportBySource("useTrackListColumns"),
+  (value) => {
+    useTrackListColumns = value;
+  }
+);
 
 export let usePanelStateMachine: () => [state: any, actor: any, machine: any];
 
-resolveInto<() => [state: any, actor: any, machine: any]>(
-  byCode("usePanelStateMachine"),
+mappings.onExport<() => [state: any, actor: any, machine: any]>(
+  "hooks/panel-state-machine",
+  exportBySource("usePanelStateMachine"),
   (value) => {
     usePanelStateMachine = value;
   }
@@ -60,7 +80,8 @@ resolveInto<() => [state: any, actor: any, machine: any]>(
 
 export let useExtractedColor: Function;
 
-resolveInto<Function>(
+mappings.onExport<Function>(
+  "hooks/extracted-color",
   (v) =>
     typeof v === "function" &&
     (sourceOf(v).includes("extracted-color") ||
@@ -75,3 +96,13 @@ export const extractColorPreset = async (image: any) => {
 
   return analysis;
 };
+
+export let useInView: typeof import("react-intersection-observer").useInView;
+
+mappings.onExport<typeof import("react-intersection-observer").useInView>(
+  "hooks/in-view",
+  exportBySource({ matches: ["triggerOnce", "fallbackInView"], mode: "all" }),
+  (value) => {
+    useInView = value;
+  }
+);

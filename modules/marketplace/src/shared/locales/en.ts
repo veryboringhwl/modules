@@ -3,7 +3,6 @@ const en = {
     marketplace: {
       settings: {
         heading: "Marketplace",
-        hideCore: "Hide core modules (std, marketplace, ...)",
         description:
           "Use Marketplace to install and enable modules. Enabling also loads modules automatically."
       },
@@ -20,7 +19,8 @@ const en = {
         apps: "Apps",
         snippets: "Snippets",
         libs: "Libraries",
-        enabled: "Enabled"
+        enabled: "Enabled",
+        clear: "Clear filters"
       },
       search: {
         placeholder: "Search modules"
@@ -29,7 +29,15 @@ const en = {
         refresh: "Refresh",
         selectVisible: "Select Visible",
         clearSelection: "Clear Selection",
-        versionControls: "Version Controls"
+        versionControls: "Version Controls",
+        updateAll: "Update all ({{count}})",
+        updating: "Updating..."
+      },
+      updates: {
+        title: "Updates applied",
+        body: "Updated {{count}} module(s). Reload Spotify to finish applying them.",
+        reload: "Reload",
+        later: "Later"
       },
       selection: {
         enableSelected: "Enable Selected",
@@ -62,20 +70,27 @@ const en = {
           enabled: "enabled",
           disabled: "disabled",
           loaded: "loaded",
-          unloaded: "unloaded"
+          unloaded: "unloaded",
+          reloadRequired: "reload required",
+          restartRequired: "restart required"
         }
+      },
+      disableConfirm: {
+        title: "Disable {{module}}?",
+        body: "These enabled modules depend on {{module}} and will also be disabled:"
       },
       actions: {
         enable: "Enable",
         disable: "Disable",
+        cancel: "Cancel",
+        disableAll: "Disable all",
         install: "Install",
         uninstall: "Uninstall",
         forget: "Forget",
-        add: "Add",
-        delete: "Delete",
-        remove: "Remove",
         load: "Load",
         unload: "Unload",
+        reloadRequired: "Reload required",
+        restartRequired: "Restart required",
         use: "Use",
         close: "Close",
         back: "Back"
@@ -86,7 +101,6 @@ const en = {
       },
       errors: {
         loadCatalog: "Failed to load marketplace modules.",
-        resolveDependency: "Failed to resolve dependency graph.",
         missingDependency: "Missing dependency {{dependency}}@{{range}} for {{module}}.",
         installFailed: "Failed to install {{module}}.",
         enableFailed: "Failed to enable {{module}}.",
@@ -94,6 +108,7 @@ const en = {
         missingEnabledInstance: "Enabled {{module}} but could not resolve active instance to load.",
         actionFailed: "Failed to {{action}} {{module}}@{{version}}.",
         runModuleAction: "Failed to run module action.",
+        updateFailed: "Failed to update modules.",
         loadModuleDetails: "Failed to load module details."
       },
       versionControls: {

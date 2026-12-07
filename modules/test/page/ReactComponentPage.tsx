@@ -3,18 +3,19 @@ import {
   ConfirmDialog,
   ContextMenu,
   Dialog,
-  GenericModal,
   Link,
   Menu,
   MenuItem,
   MenuItemSubMenu,
+  NativeDialog,
   ScrollableContainer,
   Slider,
   Toggle,
   Tooltip
 } from "/modules/std/components/index.ts";
 import { usePanelStateMachine } from "/modules/std/hooks/index.ts";
-import { React, ReactRouter, Notistack } from "/modules/std/libs/index.ts";
+import { Notistack } from "/modules/std/libs/index.ts";
+import { React, ReactRouter } from "/modules/std/libs/index.ts";
 
 import { logger } from "../load.tsx";
 import { Card, type CardPropDoc } from "./Components/Card.tsx";
@@ -74,8 +75,19 @@ const confirmDialogProps: CardPropDoc[] = [
 
 const dialogProps: CardPropDoc[] = [
   { name: "isOpen", type: "boolean", required: true },
-  { name: "onClose", type: "() => void", required: true },
+  { name: "contentLabel", type: "string", required: true },
+  { name: "onRequestClose", type: "() => void", required: true },
   { name: "animated", type: "boolean", defaultValue: "true" },
+  { name: "shouldCloseOnEsc", type: "boolean", defaultValue: "true" },
+  { name: "shouldCloseOnOverlayClick", type: "boolean", defaultValue: "true" },
+  { name: "children", type: "React.ReactNode", required: true }
+];
+
+const nativeDialogProps: CardPropDoc[] = [
+  { name: "isOpen", type: "boolean", required: true },
+  { name: "onClose", type: "() => void", required: true },
+  { name: "unmountWhenClose", type: "boolean", defaultValue: "true" },
+  { name: "animated", type: "boolean", defaultValue: "false" },
   { name: "shouldCloseOnBackdropClick", type: "boolean", defaultValue: "true" },
   { name: "children", type: "React.ReactNode", required: true }
 ];
@@ -183,13 +195,15 @@ const DialogDemo = () => {
     <>
       <Dialog
         animated={true}
+        contentLabel="Custom Dialog"
         isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
-        shouldCloseOnBackdropClick={true}
+        onRequestClose={() => setIsOpen(false)}
+        shouldCloseOnEsc={true}
+        shouldCloseOnOverlayClick={true}
       >
         <div className="test-dialog-content">
           <h1>Custom Dialog Content</h1>
-          <p>This is a dialog component.</p>
+          <p>This dialog is portaled and removed from the DOM while closed.</p>
           <button className="test-page-btn" onClick={() => setIsOpen(false)}>
             Close Me
           </button>
@@ -203,36 +217,38 @@ const DialogDemo = () => {
   );
 };
 
-const GenericModalDemo = () => {
+const NativeDialogDemo = () => {
   const [isOpen, setIsOpen] = React.useState(false);
 
   return (
     <>
-      <GenericModal
+      <NativeDialog
         animated={true}
+        aria-label="Custom Native Dialog"
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         shouldCloseOnBackdropClick={true}
       >
         <div className="test-dialog-content">
-          <h1>Custom GenericModal Content</h1>
-          <p>This is a GenericModal component.</p>
+          <h1>Custom NativeDialog Content</h1>
+          <p>
+            This dialog uses the browser's native dialog element. Pass unmountWhenClose=false to
+            keep it mounted while closed.
+          </p>
           <button className="test-page-btn" onClick={() => setIsOpen(false)}>
             Close Me
           </button>
         </div>
-      </GenericModal>
+      </NativeDialog>
 
       <button className="test-page-btn" onClick={() => setIsOpen(true)}>
-        Open GenericModal
+        Open NativeDialog
       </button>
     </>
   );
 };
 
 export const ReactComponentPage = () => {
-  const { enqueueSnackbar } = Notistack.useSnackbar();
-  const enqueueCustomSnackbar = Notistack.useCustomSnackbar;
   const [panelState, panelService, panelMachine] = usePanelStateMachine();
   logger.log("panelState", panelState);
   logger.log("panelService", panelService);
@@ -334,8 +350,8 @@ export const ReactComponentPage = () => {
           <DialogDemo />
         </Card>
 
-        <Card props={dialogProps} title="GenericModal">
-          <GenericModalDemo />
+        <Card props={nativeDialogProps} title="NativeDialog">
+          <NativeDialogDemo />
         </Card>
 
         <Card props={scrollableProps} title="ScrollableContainer">
@@ -366,7 +382,7 @@ export const ReactComponentPage = () => {
         <Card title="Snackbar">
           <button
             className="test-page-btn"
-            onClick={() => enqueueSnackbar(<span>Hello!</span>, { variant: "default" })}
+            onClick={() => Notistack.enqueueSnackbar("Hello!")}
             type="button"
           >
             Show Toast
@@ -374,7 +390,7 @@ export const ReactComponentPage = () => {
           <button
             className="test-page-btn"
             onClick={() => {
-              enqueueCustomSnackbar(
+              Notistack.enqueueCustomSnackbar(
                 <div style={{ background: "purple", padding: "10px", color: "white" }}>
                   <span>Custom Headless Hello!</span>
                 </div>,

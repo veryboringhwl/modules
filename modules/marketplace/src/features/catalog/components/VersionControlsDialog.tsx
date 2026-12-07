@@ -1,8 +1,10 @@
-import { compare, parse, parseRange, satisfies } from "/hooks/std/semver.ts";
+import { compare, parse, parseRange, satisfies } from "/hooks/module.ts";
 import { Dialog } from "/modules/std/components/index.ts";
 import { React } from "/modules/std/libs/index.ts";
 
 import { t } from "../../../shared/i18n.ts";
+import { getPendingReloadActionLabel, getPendingReloadStatusLabel } from "../lifecycle.ts";
+import { getActionLabel, getDisplayName } from "../services/catalogService.ts";
 
 import type { MarketplaceActionKind, MarketplaceCatalogItem } from "../types.ts";
 
@@ -70,7 +72,14 @@ export const VersionControlsDialog = ({
   );
 
   return (
-    <Dialog animated={true} isOpen={isOpen} onClose={onClose} shouldCloseOnBackdropClick={true}>
+    <Dialog
+      animated={true}
+      contentLabel={t("marketplace.versionControls.title")}
+      isOpen={isOpen}
+      onRequestClose={onClose}
+      shouldCloseOnEsc={true}
+      shouldCloseOnOverlayClick={true}
+    >
       <div
         aria-label={t("marketplace.versionControls.title")}
         className="mkp-version-dialog"
@@ -237,7 +246,7 @@ const ModuleSection = ({
           {isExpanded ? "-" : "+"}
         </button>
         <div className="mkp-version-section__title-wrap">
-          <h3 className="mkp-version-section__title">{baseItem.metadata?.name ?? identifier}</h3>
+          <h3 className="mkp-version-section__title">{getDisplayName(baseItem)}</h3>
           <p className="mkp-version-section__meta">
             {identifier}
             {versionRange ? ` | ${t("marketplace.versionControls.range")}: ${versionRange}` : ""}
@@ -332,6 +341,10 @@ const VersionRow = ({
 }: VersionRowProps) => {
   const { instance } = item;
   const canRunLoadToggle = instance.isLoaded() ? instance.canUnload() : instance.canLoad();
+  const pendingReloadStatus = getPendingReloadStatusLabel(instance);
+  const loadToggleLabel = instance.isLoaded()
+    ? getActionLabel("unload")
+    : (getPendingReloadActionLabel(instance) ?? getActionLabel("load"));
 
   return (
     <div className={`mkp-version-row${isCurrent ? " mkp-version-row--active" : ""}`}>
@@ -349,6 +362,7 @@ const VersionRow = ({
           {instance.isLoaded()
             ? t("marketplace.card.status.loaded")
             : t("marketplace.card.status.unloaded")}
+          {pendingReloadStatus ? ` | ${pendingReloadStatus}` : ""}
         </span>
       </div>
 
@@ -362,25 +376,14 @@ const VersionRow = ({
           {t("marketplace.actions.use")}
         </button>
 
-        {instance.canAdd() && (
-          <button
-            className="mkp-btn mkp-btn--ghost"
-            disabled={isActionPending}
-            onClick={() => onRunAction(item, "add")}
-            type="button"
-          >
-            {t("marketplace.actions.add")}
-          </button>
-        )}
-
-        {instance.canInstallRemove() && !instance.isInstalled() && (
+        {!instance.isInstalled() && (
           <button
             className="mkp-btn mkp-btn--ghost"
             disabled={isActionPending}
             onClick={() => onRunAction(item, "install")}
             type="button"
           >
-            {t("marketplace.actions.install")}
+            {getActionLabel("install")}
           </button>
         )}
 
@@ -391,9 +394,7 @@ const VersionRow = ({
             onClick={() => onRunAction(item, instance.isEnabled() ? "disable" : "enable")}
             type="button"
           >
-            {instance.isEnabled()
-              ? t("marketplace.actions.disable")
-              : t("marketplace.actions.enable")}
+            {instance.isEnabled() ? getActionLabel("disable") : getActionLabel("enable")}
           </button>
         )}
 
@@ -404,29 +405,29 @@ const VersionRow = ({
             onClick={() => onRunAction(item, instance.isLoaded() ? "unload" : "load")}
             type="button"
           >
-            {instance.isLoaded() ? t("marketplace.actions.unload") : t("marketplace.actions.load")}
+            {loadToggleLabel}
           </button>
         )}
 
-        {instance.canInstallRemove() && (
+        {instance.canForget() && (
           <button
             className="mkp-btn mkp-btn--ghost"
             disabled={isActionPending}
-            onClick={() => onRunAction(item, "remove")}
+            onClick={() => onRunAction(item, "forget")}
             type="button"
           >
-            {t("marketplace.actions.remove")}
+            {getActionLabel("forget")}
           </button>
         )}
 
-        {instance.canDelete() && (
+        {instance.isInstalled() && (
           <button
             className="mkp-btn mkp-btn--ghost"
             disabled={isActionPending}
-            onClick={() => onRunAction(item, "delete")}
+            onClick={() => onRunAction(item, "uninstall")}
             type="button"
           >
-            {t("marketplace.actions.delete")}
+            {getActionLabel("uninstall")}
           </button>
         )}
       </div>

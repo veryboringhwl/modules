@@ -1,16 +1,18 @@
 {
+  "$schema": "../../metadata.schema.json",
   "name": "std",
+  "displayName": "Standard Library",
   "tags": ["lib"],
   "version": "0.1.0",
   "authors": ["spicetify"],
   "description": "The standard library",
   "readme": "./assets/README.md",
-  "preview": "./assets/PREVIEW.png",
+  "preview": "./assets/preview.png",
   "entries": {
     "js": "index.js",
-    "css": "index.css"
+    "css": "index.css",
+    "patches": "patches.js"
   },
-  "hasMixins": true,
   "dependencies": {
     "Spotify": ">=1.2.87"
   }

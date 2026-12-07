@@ -1,10 +1,10 @@
-import { REACT_FIBER, waitForElement } from "../api/dom.ts";
+import { getReactFiberKey, waitForElement } from "../core/dom.ts";
 import { ReactRouter } from "../libs/reactRouter.ts";
-import { UI } from "./componentLibrary.ts";
+import { Tooltip } from "./app.ts";
 import { createIconComponent } from "./createIconComponent.tsx";
-import { Tooltip } from "./reactComponents.ts";
+import { UI } from "./encore.ts";
 
-import type { React } from "../libs/react.ts";
+import type React from "react";
 
 const SettingsIcon = () =>
   createIconComponent({
@@ -26,9 +26,7 @@ export default function ({ section }: SettingsButtonProps): React.ReactElement<H
         iconOnly={SettingsIcon}
         onClick={async () => {
           navigate("/preferences");
-          const searchButton = await waitForElement(
-            `.${MAP.settings.header.container} .${MAP.search_box.expand_button}`
-          );
+          const searchInput = await waitForElement(`main input[role="searchbox"]`);
           const recUp = (fiber: any): any => {
             const { type } = fiber;
             if (
@@ -40,7 +38,7 @@ export default function ({ section }: SettingsButtonProps): React.ReactElement<H
             return recUp(fiber.return);
           };
 
-          const filterContext = recUp((searchButton as any)[REACT_FIBER]);
+          const filterContext = recUp((searchInput as any)[getReactFiberKey(searchInput)]);
 
           const { setFilter } = filterContext.pendingProps.value;
           setFilter(section);

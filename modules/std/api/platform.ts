@@ -1,25 +1,35 @@
-import { captureGlobal } from "../core/expose.ts";
+import { lazyObject } from "../core/late.ts";
+import { defineLazyProperty } from "../core/late.ts";
+import { createStdPatcher } from "../core/scope.ts";
 
 import type { PlatformAutoGen } from "/hooks/PlatformAutoGen.d.ts";
 
 export type Platform = PlatformAutoGen;
-export let Platform: Platform;
 
-captureGlobal<Platform>("__Platform", /^\/xpui-modules\.js/, (str, name) =>
-  str.replace(
-    /{(?=[^{}]*(?:{[^{}]*(?:{[^{}]*(?:{[^{}]*}[^{}]*)*}[^{}]*)*}[^{}]*)*(?<=[,{])version:)(?=[^{}]*(?:{[^{}]*(?:{[^{}]*(?:{[^{}]*}[^{}]*)*}[^{}]*)*}[^{}]*)*(?<=[,{])container:)/,
-    `${name}={`
-  )
-).then(($) => {
-  Platform = $;
-  const registry = ($ as unknown as { getRegistry(): any }).getRegistry();
-  for (const s of registry._map.keys()) {
-    const getter = `get${s.description}`;
-    if (Object.hasOwn(Platform, getter)) {
+const patch = createStdPatcher("std/platform");
+
+const ready = patch.waitForGlobal<Platform>("__Internal.__Platform", (platform) => {
+  const registry = (platform as unknown as { getRegistry(): any }).getRegistry();
+
+  for (const service of registry._map.keys()) {
+    const getter = `get${service.description}`;
+    if (Object.hasOwn(platform, getter)) {
       continue;
     }
-    Object.defineProperty(Platform, getter, {
-      get: () => () => registry.resolve(s)
-    });
+
+    defineLazyProperty(platform, getter as keyof Platform, () => () => registry.resolve(service));
   }
 });
+
+export const platformReady: Promise<Platform> = ready;
+
+export const Platform: Platform = lazyObject("Platform", ready);
+
+const PLATFORM_OBJECT = /\{(?=version:[^,]+,container:)/;
+
+patch.module(
+  PLATFORM_OBJECT,
+  "capture",
+  (source) => source.replace(PLATFORM_OBJECT, "globalThis.__Internal.__Platform={"),
+  { needle: ",container:" }
+);

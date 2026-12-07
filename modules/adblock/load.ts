@@ -1,37 +1,32 @@
-import { createLogger } from "/modules/std/api/index.ts";
+import { createLogger } from "/modules/std/core/index.ts";
 
-import { configureExpFeatures } from "./src/expFeatures.ts";
-import { bindSlots, pauseAds, reduxStoreSubscription, slotSubscriptions } from "./src/slot.ts";
-import { getEsperantoClient } from "./src/utils/clients.ts";
+import { configureExpFeatures, configureReduxState, disableAdManagers } from "./src/ads.ts";
+import { configureProductState } from "./src/productState.ts";
+import { configureSlots } from "./src/slot.ts";
 
-import type { SettingsClient, SlotsClient, TestingClient } from "./src/utils/clients.ts";
-import type { ModuleInstance } from "/hooks/module.ts";
+import type { LoadContext } from "/hooks/module.ts";
 
-const SETTINGS_SERVICE_ID = "spotify.ads.esperanto.proto.Settings";
-const SLOTS_SERVICE_ID = "spotify.ads.esperanto.proto.Slots";
-const TESTING_SERVICE_ID = "spotify.ads.esperanto.proto.Testing";
+export default async function (context: LoadContext) {
+  const mod = context.module;
+  const logger = createLogger(mod);
 
-export const settingsClient = getEsperantoClient<SettingsClient>(SETTINGS_SERVICE_ID);
-export const slotsClient = getEsperantoClient<SlotsClient>(SLOTS_SERVICE_ID);
-export const testingClient = getEsperantoClient<TestingClient>(TESTING_SERVICE_ID);
-export let logger: Console;
+  const [disposeSlots] = await Promise.all([
+    configureSlots(mod),
+    configureExpFeatures().catch((error: unknown) =>
+      logger.error("Failed to apply experimental feature overrides", error)
+    )
+  ]);
 
-export default async function (mod: ModuleInstance) {
-  logger = createLogger(mod);
-
-  let adSlots: { slotId: string }[] = [];
-  if (slotsClient) adSlots = (await slotsClient.getSlots()).adSlots;
-  bindSlots(adSlots);
-  pauseAds();
-  configureExpFeatures();
+  disableAdManagers();
+  const disposeRedux = configureReduxState();
+  const disposeProductState = configureProductState();
 
   logger.info("Loaded successfully");
 
-  return async () => {
+  return () => {
+    disposeSlots();
+    disposeRedux();
+    disposeProductState();
     logger.info("Unloaded successfully");
-    for (const slotSubscription of slotSubscriptions) {
-      slotSubscription.cancel();
-    }
-    reduxStoreSubscription();
   };
 }

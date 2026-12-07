@@ -14,5 +14,5 @@
     "typescript/consistent-indexed-object-style": ["error", "record"],
     "no-unused-vars": "error"
   },
-  "ignorePatterns": ["node_modules", "/modules/*/**/*.js", "temp"]
+  "ignorePatterns": ["node_modules", "/modules/*/**/*.js", "temp", "types/hooks", "types/std"]
 }

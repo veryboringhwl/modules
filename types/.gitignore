@@ -1,0 +1,4 @@
+hooks/
+std/
+style-smith/
+.tsconfig.*.json

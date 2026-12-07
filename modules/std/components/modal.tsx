@@ -1,11 +1,12 @@
 import { Locale } from "../api/locale.ts";
-import RootRegistry from "../registers/root.ts";
-import { UI } from "./componentLibrary.ts";
-import { Dialog } from "./reactComponents.ts";
+import { getRegistry } from "../core/registry.ts";
+import { CloseIcon, Dialog } from "./app.ts";
+import { UI } from "./encore.ts";
 
-import type { React } from "../libs/react.ts";
+import type { DialogProps } from "./app.ts";
+import type React from "react";
 
-const [RootChildrenRegistry] = RootRegistry;
+const getRootChildrenRegistry = () => getRegistry<React.ReactElement>("rootChild");
 
 let ref: React.ReactElement | undefined;
 
@@ -29,12 +30,12 @@ export function display({
   );
 
   ref = element as React.ReactElement;
-  RootChildrenRegistry.add(element as React.ReactElement);
+  getRootChildrenRegistry().add(element as React.ReactElement);
 }
 
 export function hide() {
   if (ref) {
-    RootChildrenRegistry.delete(ref);
+    getRootChildrenRegistry().delete(ref);
     ref = undefined;
   }
 }
@@ -46,65 +47,49 @@ interface PopupModalProps {
   template?: boolean;
 }
 
+const dialogProps: Omit<DialogProps, "children"> = {
+  animated: true,
+  isOpen: true,
+  shouldCloseOnEsc: true,
+  shouldCloseOnOverlayClick: true,
+  onRequestClose: hide
+};
+
 const PopupModal = (props: PopupModalProps) => {
-  const isOpen = true;
-
-  if (!props.template) {
-    return (
-      <Dialog animated isOpen={isOpen} onClose={hide} shouldCloseOnBackdropClick>
-        {props.children}
-      </Dialog>
-    );
-  }
-
-  if (props.isEmbedWidgetGenerator) {
-    return (
-      <Dialog animated isOpen={isOpen} onClose={hide} shouldCloseOnBackdropClick>
-        <div
-          className={MAP.modal.widget_generator.container}
-          style={{ overflow: "scroll", width: "60vw" }}
-        >
-          <div className={MAP.modal.widget_generator.header.container}>
-            <UI.Text as="h1" variant="titleSmall">
-              {props.contentLabel}
-            </UI.Text>
-            <button
-              aria-label={Locale.get("close")}
-              className={MAP.modal.widget_generator.header.close}
-              onClick={hide}
-            >
-              <UI.Icon fill="currentcolor" height={18} viewBox="0 0 16 16" width={18}>
-                <path d="M2.47 2.47a.75.75 0 0 1 1.06 0L8 6.94l4.47-4.47a.75.75 0 1 1 1.06 1.06L9.06 8l4.47 4.47a.75.75 0 1 1-1.06 1.06L8 9.06l-4.47 4.47a.75.75 0 0 1-1.06-1.06L6.94 8 2.47 3.53a.75.75 0 0 1 0-1.06Z" />
-              </UI.Icon>
-            </button>
-          </div>
-          <div className={MAP.modal.widget_generator.content.container}>{props.children}</div>
-        </div>
-      </Dialog>
-    );
-  }
+  const containerClass = props.isEmbedWidgetGenerator
+    ? "std-modal__container std-modal__container--large"
+    : "std-modal__container";
+  const headerClass = "std-modal__header";
+  const closeClass = "std-modal__close";
+  const contentClass = "std-modal__content";
 
   return (
-    <Dialog animated isOpen={isOpen} onClose={hide} shouldCloseOnBackdropClick>
-      <div className={MAP.modal.track_credits.container}>
-        <div className={MAP.modal.track_credits.header.container}>
-          <UI.Text as="h1" variant="titleMedium">
-            {props.contentLabel}
-          </UI.Text>
-          <button
-            aria-label={Locale.get("close")}
-            className={MAP.modal.track_credits.header.close}
-            onClick={hide}
-          >
-            <UI.Icon fill="currentcolor" height={18} viewBox="0 0 16 16" width={18}>
-              <path d="M2.47 2.47a.75.75 0 0 1 1.06 0L8 6.94l4.47-4.47a.75.75 0 1 1 1.06 1.06L9.06 8l4.47 4.47a.75.75 0 1 1-1.06 1.06L8 9.06l-4.47 4.47a.75.75 0 0 1-1.06-1.06L6.94 8 2.47 3.53a.75.75 0 0 1 0-1.06Z" />
-            </UI.Icon>
-          </button>
+    <Dialog {...dialogProps} contentLabel={props.contentLabel}>
+      {props.template ? (
+        <div className={containerClass}>
+          <div className={headerClass}>
+            <div>
+              <UI.Text as="h1" paddingBottom="tighter-4" variant="titleSmall">
+                {props.contentLabel}
+              </UI.Text>
+            </div>
+            <UI.ButtonIcon
+              aria-label={Locale.get("close")}
+              className={closeClass}
+              condensed
+              onClick={hide}
+              size="small"
+            >
+              <CloseIcon fill="white" height={16} size="small" width={16} />
+            </UI.ButtonIcon>
+          </div>
+          <div className={contentClass} style={{ flex: 1, minHeight: 0 }}>
+            {props.children}
+          </div>
         </div>
-        <div className={MAP.modal.track_credits.content.container}>
-          <div className={MAP.modal.track_credits.content.scroll.viewport}>{props.children}</div>
-        </div>
-      </div>
+      ) : (
+        props.children
+      )}
     </Dialog>
   );
 };

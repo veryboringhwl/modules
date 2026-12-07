@@ -1,0 +1,27 @@
+{
+  "name": "@spicetify/types",
+  "version": "0.1.0",
+  "description": "TypeScript declarations for the Spicetify hooks and std runtime",
+  "license": "GPL-3.0-or-later",
+  "files": [
+    "hooks",
+    "std",
+    "style-smith"
+  ],
+  "type": "module",
+  "exports": {
+    "./hooks/*": "./hooks/*",
+    "./std/*": "./std/*",
+    "./style-smith/*": "./style-smith/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "prepublishOnly": "bun run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  },
+  "packageManager": "bun@1.4.4"
+}

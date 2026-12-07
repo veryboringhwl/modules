@@ -1,52 +1,116 @@
-export { signal } from "./signal.ts";
-export { transformer, setTransformer } from "./transformer.ts";
-export { Registry, registries, registerRegistry } from "./registry.ts";
-export { Registrar, createRegistrar } from "./registrar.ts";
-export { findModuleComponent, findModuleComponentByFactory } from "./lazyComponent.ts";
-export type { LazyComponent } from "./lazyComponent.ts";
-export { captureGlobal, createApi, fromModule, resolve } from "./expose.ts";
-export type { ApiMember, ApiSpec, ModuleResolver, Resolver } from "./expose.ts";
 export {
-  selectAnyExport,
-  selectComponentExport,
-  selectExport,
-  selectFirstExport,
-  selectFunctionExport
-} from "./expose.ts";
+  createApi,
+  defineLazyProperty,
+  isPromiseLike,
+  lateValue,
+  liveCallable,
+  lazyCallable,
+  lazyObject
+} from "./late.ts";
+export type { ApiSpec, Disposer } from "./late.ts";
+
 export {
-  byCode,
-  byComponentCode,
-  byEncoreName,
-  byFactorySource,
-  byProps,
-  findAllModuleExports,
-  findModule,
-  findModuleByExport,
-  findModuleByExportSync,
-  findModuleExport,
-  getModuleExport,
-  matchModule,
-  matchModuleSync,
-  matchModuleSyncAll,
-  resolveInto,
-  resolveIntoModule,
-  resolveIntoSource,
-  shouldIgnoreModule,
-  shouldIgnoreValue,
-  sourceOf,
-  srcMatches
-} from "./webpack.ts";
-export type { AnyMatch, ExportFilter, Match, ModuleMatcher } from "./webpack.ts";
+  exportNow,
+  exportsNow,
+  findMatchingValue,
+  findMatchingValues,
+  onExport,
+  selectAny,
+  selectComponent,
+  selectFirst,
+  selectFunction,
+  selectSource,
+  selectWhere
+} from "./export.ts";
+
 export {
-  webpackRequire,
-  webpackRequireReady,
-  onWebpackRequireReady,
-  moduleDefinedSubject,
-  moduleExecutedSubject
-} from "./webpackRuntime.ts";
+  componentByName,
+  componentBySource,
+  createExtendedRegExp,
+  exportByProps,
+  exportBySource,
+  matchesExportSource,
+  matchesSource,
+  moduleBySource,
+  sourceOf
+} from "./match.ts";
+export type { AnyMatch, ExportFilter, ExportSelector, Match, ModuleMatcher } from "./match.ts";
+
+export { needleFor } from "./needle.ts";
+
+export { countModules, moduleMatches, moduleNow, moduleSourceOf } from "./module.ts";
+export type { Module } from "./module.ts";
+
+export {
+  defineMapping,
+  getMappingCandidateMap,
+  getMappingCandidates,
+  getMappingReport,
+  mappingNow,
+  whenMapping,
+  createMappings
+} from "./mappings.ts";
 export type {
-  WebpackChunk,
-  WebpackModule,
-  WebpackModules,
-  WebpackRequire
-} from "./webpackRuntime.ts";
+  ExportMapping,
+  MappingDefinition,
+  MappingEntryOptions,
+  MappingHandle,
+  Mappings,
+  MappingOptions,
+  MappingRegistry,
+  MappingReport,
+  ModuleMapping
+} from "./mappings.ts";
+
+export { getDiagnostics } from "./diagnostics.ts";
+export type {
+  ChunkDiagnostic,
+  Diagnostics,
+  MappingDiagnostic,
+  PatchDiagnostic
+} from "./diagnostics.ts";
+
+export { EventChannel } from "./eventChannel.ts";
+export { getRegistry, registries, registerRegistry, Registry } from "./registry.ts";
+export { createRegistrar, Registrar } from "./registrar.ts";
+
+export {
+  addModuleTransform,
+  diagnosePatches,
+  findChunkId,
+  findModuleBySource,
+  findModuleIdsBySource,
+  findModulesBySource,
+  forEachModuleFactory,
+  getChunkName,
+  getChunkNames,
+  getChunkUrl,
+  getEntryId,
+  getModuleExports,
+  getModuleFactory,
+  getModuleRequire,
+  getModulePatches,
+  getModuleSource,
+  getExecutedPatchedSource,
+  getMissingRequiredPatches,
+  getNonce,
+  getRequiredPatchFailures,
+  getPatchStats,
+  getPublicPath,
+  invalidateModulePatches,
+  isChunkLoaded,
+  isModuleCached,
+  isModuleExecuted,
+  loadChunk,
+  loadChunkById,
+  onModuleDefined,
+  onModuleExecuted,
+  requireModule
+} from "./runtime/index.ts";
+export type { ModuleEntry, ModuleSourceMatch } from "./runtime/index.ts";
+export type { PatchDiagnosis, PatchHealth } from "./runtime/index.ts";
+export type { ModuleFactory, ModuleId, ModuleRequire } from "./runtime/types.ts";
+
+export { createLogger } from "./logger.ts";
+export { getReactFiberKey, waitForElement } from "./dom.ts";
+export { restartSpotify } from "./daemon.ts";

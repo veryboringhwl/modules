@@ -1,63 +1,60 @@
 /* oxlint-disable no-console */
 
-import { dirname, join, resolve } from "jsr:@std/path";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 
-import { GH_RAW_CLASSMAP_URL } from "./classmap-info.ts";
-import { getModuleDirs, MODULE_ROOT } from "./vars.ts";
+import { MODULE_ROOT, REPO_ROOT, resolveModuleDirs } from "./vars.ts";
 
-const BIN_NAME = Deno.build.os === "windows" ? "creator.exe" : "creator";
-const REPO_ROOT = resolve(dirname(import.meta.dirname!), "..");
+const BIN_NAME = process.platform === "win32" ? "creator.exe" : "creator";
 const DEFAULT_BIN = join(REPO_ROOT, "creator", "target", "release", BIN_NAME);
-const BIN_PATH = Deno.env.get("CREATOR_BIN") ?? DEFAULT_BIN;
+const override = process.env["CREATOR_BIN"];
+const BIN_PATH = override ?? DEFAULT_BIN;
 
-const buildProc = new Deno.Command("cargo", {
-  args: ["build", "--release"],
-  cwd: join(REPO_ROOT, "creator"),
-  stdout: "inherit",
-  stderr: "inherit"
-});
-const buildOutput = await buildProc.output();
-if (!buildOutput.success) Deno.exit(buildOutput.code);
+if (override === undefined) {
+  const buildResult = spawnSync("cargo", ["build", "--release"], {
+    cwd: join(REPO_ROOT, "creator"),
+    stdio: "inherit"
+  });
+  if (buildResult.status !== 0) process.exit(buildResult.status ?? 1);
+}
 
-const [subcommand, ...rest] = Deno.args;
+const [subcommand, ...rest] = process.argv.slice(2);
 
 switch (subcommand) {
   case "build": {
-    const dirs = rest.length > 0 ? rest : await getModuleDirs();
-    await runOne(["build", "--modules", ...dirs, "-c", "classmap.json"]);
-
+    const dirs = await resolveModuleDirs(rest);
+    runOne(["build", "--modules", ...dirs, "--react-compiler"]);
     break;
   }
 
   case "watch": {
-    const dirs = rest.length > 0 ? rest : await getModuleDirs();
-    await runOne(["watch", "--modules", ...dirs, "--classmap", "classmap.json"]);
+    const dirs = await resolveModuleDirs(rest);
+    runOne(["watch", "--modules", ...dirs, "--react-compiler"]);
     break;
   }
 
   case "release": {
-    const releaseArgs = rest.includes("--classmap-url")
-      ? rest
-      : [...rest, "--classmap-url", GH_RAW_CLASSMAP_URL];
-    await runOne(["release", ...releaseArgs]);
+    const dirs = await resolveModuleDirs(rest);
+    runOne(["release", ...dirs, "--react-compiler"]);
     break;
   }
 
   case undefined:
-    await runOne([]);
+    runOne([]);
     break;
 
   default:
-    await runOne([subcommand, ...rest]);
+    runOne([subcommand, ...rest]);
 }
 
-async function runOne(args: string[]): Promise<void> {
-  const proc = new Deno.Command(BIN_PATH, {
-    args,
+function runOne(args: string[]): never {
+  const result = spawnSync(BIN_PATH, args, {
     cwd: MODULE_ROOT,
-    stdout: "inherit",
-    stderr: "inherit"
+    stdio: "inherit"
   });
-  const status = await proc.spawn().status;
-  Deno.exit(status.code ?? (status.success ? 0 : 1));
+  if (result.error) {
+    console.error(`failed to run ${BIN_PATH}: ${result.error.message}`);
+    process.exit(1);
+  }
+  process.exit(result.status ?? 1);
 }

@@ -1,22 +1,33 @@
-import { byProps, resolveInto } from "../core/webpack.ts";
+import { exportByProps } from "../core/match.ts";
+import { mappings } from "../core/scope.ts";
 
-import type ReactDOMServerT from "npm:@types/react-dom@18.3.1";
-import type ReactDOMT from "npm:@types/react-dom@18.3.1";
-import type ReactT from "npm:@types/react@18.3.1";
-// spotify uses v18.3.1 as of 2026-08-05
+import type ReactT from "react";
+import type ReactDOMServerT from "react-dom";
+import type ReactDOMT from "react-dom";
 
 export let React: typeof ReactT;
 export let ReactDOM: typeof ReactDOMT;
 export let ReactDOMServer: typeof ReactDOMServerT;
 
-resolveInto<typeof ReactT>(byProps("createElement"), (value) => {
+const react = mappings.export<typeof ReactT>(
+  "lib/react",
+  exportByProps("createElement"),
+  (value) => value as typeof ReactT
+);
+
+export const reactReady = react.then((value) => {
   React = value;
+  return value;
 });
 
-resolveInto<typeof ReactDOMT>(byProps("createRoot"), (value) => {
+mappings.onExport<typeof ReactDOMT>("lib/react-dom", exportByProps("createRoot"), (value) => {
   ReactDOM = value;
 });
 
-resolveInto<typeof ReactDOMServerT>(byProps("renderToString"), (value) => {
-  ReactDOMServer = value;
-});
+mappings.onExport<typeof ReactDOMServerT>(
+  "lib/react-dom-server",
+  exportByProps("renderToString"),
+  (value) => {
+    ReactDOMServer = value;
+  }
+);

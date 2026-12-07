@@ -1,15 +1,21 @@
 {
-  "name": "Experimental Features",
+  "$schema": "../../metadata.schema.json",
+  "name": "experimental-features",
+  "displayName": "Experimental Features",
   "tags": ["extension", "Experiments"],
-  "preview": "./assets/PREVIEW.png",
+  "preview": "./assets/preview.png",
   "version": "0.1.0",
   "authors": ["veryboringhwl"],
   "description": "test",
   "readme": "./assets/README.md",
   "entries": {
-    "js": "index.js"
+    "js": "index.js",
+    "css": "index.css",
+    "patches": "patches.js"
   },
   "dependencies": {
+    "Spotify": ">=1.3.13",
     "std": ">=0.1.0"
-  }
+  },
+  "lifecycleAdvice": "restart-needed"
 }

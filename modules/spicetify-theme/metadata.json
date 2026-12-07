@@ -1,0 +1,21 @@
+{
+  "$schema": "../../metadata.schema.json",
+  "name": "spicetify-theme",
+  "displayName": "Spicetify",
+  "tags": ["theme", "spicetify", "color"],
+  "preview": "./assets/preview.png",
+  "version": "0.1.0",
+  "authors": ["spicetify"],
+  "description": "The Spicetify color scheme for Spotify.",
+  "readme": "./assets/README.md",
+  "entries": {
+    "js": "index.js",
+    "css": "index.css"
+  },
+  "dependencies": {
+    "Spotify": ">=1.3.12",
+    "std": ">=0.1.0",
+    "style-smith": ">=0.3.0"
+  },
+  "lifecycleAdvice": "not-needed"
+}

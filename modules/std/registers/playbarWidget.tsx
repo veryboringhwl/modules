@@ -1,61 +1,53 @@
-import { UI } from "../components/componentLibrary.ts";
-import { Tooltip } from "../components/reactComponents.ts";
+import { Tooltip } from "../components/app.ts";
+import { UI } from "../components/encore.ts";
+import { getStdInternal } from "../core/internal.ts";
 import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
+import { createStdPatcher, deferStd } from "../core/scope.ts";
 import { React } from "../libs/react.ts";
+import { PlaybarWidgets } from "./render.tsx";
 
-const registry = new (class extends Registry<React.ReactNode> {
-  override add(value: React.ReactNode): this {
-    refresh?.();
-    return super.add(value);
-  }
+import type { IconProps } from "../components/types.tsx";
 
-  override delete(value: React.ReactNode): boolean {
-    refresh?.();
-    return super.delete(value);
-  }
-})();
-registerRegistry("playbarWidget", registry);
+const registry = new Registry<React.ReactNode>();
+deferStd(registerRegistry("playbarWidget", registry));
 
-let refresh: React.DispatchWithoutAction | undefined;
+getStdInternal().__renderPlaybarWidgets = () => [React.createElement(PlaybarWidgets, { registry })];
 
-declare global {
-  var __renderNowPlayingBarWidgets: any;
-}
+const patch = createStdPatcher("std/playbar-widget");
 
-globalThis.__renderNowPlayingBarWidgets = () => [
-  React.createElement(() => {
-    [, refresh] = React.useReducer((n) => n + 1, 0);
-    return <>{registry.all()}</>;
-  })
-];
+patch.module(
+  { matches: ["context-item-info-second-row", "data-npb-secondary"], mode: "all" },
+  "playbar-widget",
+  (source) => {
+    const next = source.replace(
+      /(className:[\w_$]+,"data-npb-secondary":!0,children:\[[^\]]*)\]/,
+      "$1,...globalThis.__Internal.__renderPlaybarWidgets()]"
+    );
 
-transformer(
-  (emit) => (str) => {
-    str = str.replace(/("hitRemoveLike".+?})\)\]/, "$1),...__renderNowPlayingBarWidgets()]");
+    if (next === source) {
+      throw new Error("now-playing secondary row changed");
+    }
 
-    emit();
-    return str;
+    return next;
   },
-  {
-    glob: /^\/dwp-now-playing-bar\.js/
-  }
+  { lazy: true }
 );
 
 export type PlaybarWidgetProps = {
   label: string;
-  icon?: React.ReactNode;
+  icon?: React.ReactElement<IconProps> | undefined;
   onClick: () => void;
 };
+
 export const PlaybarWidget = ({ label, icon, onClick }: PlaybarWidgetProps) => {
   return (
     <Tooltip label={label}>
       <UI.ButtonTertiary
         aria-label={label}
         condensed
-        iconOnly={
-          React.isValidElement(icon) ? (props) => React.cloneElement(icon, props) : undefined
-        }
+        {...(React.isValidElement<IconProps>(icon)
+          ? { iconOnly: (props: Partial<IconProps>) => React.cloneElement(icon, props) }
+          : {})}
         onClick={onClick}
         size="small"
       />

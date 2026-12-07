@@ -1,70 +1,53 @@
-import { Redux } from "/modules/std/libs/index.ts";
+import { createLogger } from "/modules/std/core/index.ts";
 
-import { logger, settingsClient, slotsClient, testingClient } from "../load.ts";
-import { retryCounter } from "./utils/counter.ts";
+import { settingsClient, slotsClient } from "./clients.ts";
 
-const overrideSlot = async ({ slotId }: { slotId: string }) => {
-  try {
-    if (slotsClient) {
+import type { Subscription } from "./clients.ts";
+import type { ModuleInstance } from "/hooks/module.ts";
+
+const MAX_UINT64 = 2n ** 64n - 1n;
+
+const AD_SERVER_URL = "https://ads.invalid/";
+
+export async function configureSlots(mod: ModuleInstance): Promise<() => void> {
+  const logger = createLogger(mod);
+  const { adSlots } = await slotsClient.getSlots();
+  const subscriptions: Subscription[] = [];
+  const clearing = new Set<string>();
+
+  async function clearSlot(slotId: string): Promise<void> {
+    try {
       await slotsClient.clearAllAds({ slotId });
+      await settingsClient.updateAdServerEndpoint({ slotIds: [slotId], url: AD_SERVER_URL });
+      await settingsClient.updateStreamTimeInterval({ slotId, timeInterval: MAX_UINT64 });
+      await settingsClient.updateDisplayTimeInterval({ slotId, timeInterval: MAX_UINT64 });
+      await settingsClient.updateExpiryTimeInterval({ slotId, timeInterval: MAX_UINT64 });
+    } catch (error: unknown) {
+      logger.error(`Failed to configure ad slot '${slotId}'`, error);
+    } finally {
+      clearing.delete(slotId);
     }
-    if (settingsClient) {
-      // this one seems most important?
-      await settingsClient.updateAdServerEndpoint({
-        slotIds: [slotId],
-        url: "http://localhost/no/thanks"
-      });
-      await settingsClient.updateSlotEnabled({ slotId, enabled: false });
-      await settingsClient.updateStreamTimeInterval({ slotId, timeInterval: 0n });
-      await settingsClient.updateDisplayTimeInterval({ slotId, timeInterval: 0n });
-      await settingsClient.updateExpiryTimeInterval({ slotId, timeInterval: 0n });
-    }
-  } catch (error: unknown) {
-    logger.error("Failed inside `overrideSlot` function. Retrying in 1 second...\n", error);
-    retryCounter(slotId, "increment");
-    if (retryCounter(slotId, "get") > 5) {
-      logger.error(
-        `Failed inside \`overrideSlot\` function for 5th time. Giving up...\nSlot id: ${slotId}.`
-      );
-      retryCounter(slotId, "clear");
+  }
+
+  function scheduleClear(slotId: string): void {
+    if (clearing.has(slotId)) {
       return;
     }
-    setTimeout(overrideSlot, 1000, { slotId });
-  }
-};
 
-export const slotSubscriptions: Array<{ cancel: () => void }> = [];
-export const bindSlots = async (adSlots: { slotId: string }[]) => {
+    clearing.add(slotId);
+    void clearSlot(slotId);
+  }
+
   for (const { slotId } of adSlots) {
-    if (!slotsClient) return;
-    await overrideSlot({ slotId });
-    slotSubscriptions.push(
-      slotsClient.subSlot({ slotId }, ({ adSlotEvent }) => overrideSlot(adSlotEvent))
-    );
+    subscriptions.push(slotsClient.subSlot({ slotId }, () => scheduleClear(slotId)));
+    scheduleClear(slotId);
   }
-};
 
-export let reduxStoreSubscription: () => void;
-export const pauseAds = async () => {
-  Redux.store.dispatch({ type: "ADS_DISABLED" });
-  Redux.store.dispatch({ type: "ADS_PREMIUM", isPremium: true });
-  Redux.store.dispatch({ type: "ADS_HPTO_HIDDEN", isHptoHidden: true });
-  Redux.store.dispatch({ type: "ADS_POST_HIDE_HPTO", reason: "" });
+  return () => {
+    for (const subscription of subscriptions) {
+      subscription.cancel();
+    }
 
-  reduxStoreSubscription = Redux.store.subscribe(() => {
-    // disables: audio, billboard, inStreamApi, leaderboard, sponsoredPlaylist, and vto
-    if (Redux.store.getState().ads.root.adsEnabled === true) {
-      Redux.store.dispatch({ type: "ADS_DISABLED" });
-    }
-    if (Redux.store.getState().ads.root.isHptoHidden === false) {
-      Redux.store.dispatch({ type: "ADS_HPTO_HIDDEN", isHptoHidden: true });
-    }
-    if (Redux.store.getState().ads.root.isPremium === false) {
-      Redux.store.dispatch({ type: "ADS_PREMIUM", isPremium: true });
-    }
-  });
-
-  if (testingClient) {
-    await testingClient.addPlaytime({ seconds: -100000000000 });
-  }
-};
+    subscriptions.length = 0;
+  };
+}

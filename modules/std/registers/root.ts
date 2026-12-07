@@ -1,86 +1,33 @@
+import { replace } from "/hooks/patch.ts";
+
+import { getStdInternal } from "../core/internal.ts";
 import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
+import { createStdPatcher, deferStd } from "../core/scope.ts";
 import { React } from "../libs/react.ts";
+import { MultiProvider, RootChildren } from "./render.tsx";
 
-type Refresh = PromiseWithResolvers<() => void> & {
-  value: (() => void) | undefined;
-};
-
-class RootRegistry extends Registry<React.ReactNode> {
-  refresh = Object.assign(Promise.withResolvers<() => void>(), {
-    value: undefined as (() => void) | undefined
-  });
-
-  static queueRefresh(refresh: Refresh) {
-    if (refresh.value) {
-      refresh.value();
-    } else {
-      refresh.promise.then((value) => value());
-    }
-  }
-
-  override add(value: React.ReactNode): this {
-    const ret = super.add(value);
-    RootRegistry.queueRefresh(this.refresh);
-    return ret;
-  }
-
-  override delete(value: React.ReactNode): boolean {
-    const ret = super.delete(value);
-    RootRegistry.queueRefresh(this.refresh);
-    return ret;
-  }
-}
-
-const childrenRegistry = new RootRegistry();
-const providersRegistry = new RootRegistry();
-registerRegistry("rootChild", childrenRegistry);
-registerRegistry("rootProvider", providersRegistry);
+const childrenRegistry = new Registry<React.ReactNode>();
+const providersRegistry = new Registry<React.ReactNode>();
+deferStd(registerRegistry("rootChild", childrenRegistry));
+deferStd(registerRegistry("rootProvider", providersRegistry));
 
 export default [childrenRegistry, providersRegistry];
 
-declare global {
-  var __renderRootChildren: () => React.ReactNode;
-  var __renderRootProviders: (providers: React.ReactElement[]) => React.ReactNode;
-}
-globalThis.__renderRootChildren = () =>
-  React.createElement(() => {
-    const [, refresh] = React.useReducer((n) => n + 1, 0);
-    if (!childrenRegistry.refresh.value) {
-      childrenRegistry.refresh.resolve(refresh);
-    }
-    childrenRegistry.refresh.value = refresh;
-    return childrenRegistry.all();
-  });
+const std = getStdInternal();
 
-globalThis.__renderRootProviders = (providers: React.ReactElement[]) => {
-  const MultiProvider = ({ children }: { children: React.ReactNode }) => {
-    const [, refresh] = React.useReducer((n) => n + 1, 0);
-    if (!providersRegistry.refresh.value) {
-      providersRegistry.refresh.resolve(refresh);
-    }
-    providersRegistry.refresh.value = refresh;
-    const providers = providersRegistry.all() as React.ReactElement[];
-    return providers.reduceRight(
-      (acc: React.ReactElement, e: React.ReactElement) => React.cloneElement(e, undefined, acc),
-      React.createElement(React.Fragment, undefined, children)
-    );
-  };
+std.__renderRootChildren = () => React.createElement(RootChildren, { registry: childrenRegistry });
 
-  return [providers, React.createElement(MultiProvider)].flat();
-};
-transformer(
-  (emit) => (str) => {
-    emit();
+std.__renderRootProviders = (providers: React.ReactElement[]) =>
+  [providers, React.createElement(MultiProvider, { registry: providersRegistry })].flat();
 
-    str = str.replace(
-      /\bproviders:([a-zA-Z_$][\w$]*),children:\[([^\]]+"data-testid.:.root")/,
-      "providers:__renderRootProviders($1),children:[__renderRootChildren(),$2"
-    );
+const patch = createStdPatcher("std/root");
 
-    return str;
-  },
-  {
-    glob: /^\/xpui-snapshot\.js/
-  }
+patch.module(
+  /\bproviders:([a-zA-Z_$][\w$]*),children:\[([^\]]+"data-testid":"root")/,
+  "root",
+  replace(
+    /\bproviders:([a-zA-Z_$][\w$]*),children:\[([^\]]+"data-testid":"root")/,
+    "providers:globalThis.__Internal.__renderRootProviders($1),children:[globalThis.__Internal.__renderRootChildren(),$2"
+  ),
+  { needle: '"data-testid":"root"' }
 );

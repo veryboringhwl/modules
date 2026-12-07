@@ -1,30 +1,47 @@
 /* oxlint-disable no-console */
 
-import { GH_RAW_CLASSMAP_URL } from "./classmap-info.ts";
-import { getModuleDirs, MODULE_ROOT } from "./vars.ts";
+import { OFFICIAL_MODULES, resolveModuleDirs, runCreator } from "./vars.ts";
 
-const dirs = Deno.args.length > 0 ? Deno.args : await getModuleDirs();
+function option(name: string): string | undefined {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? undefined : process.argv[index + 1];
+}
 
-console.log(`Releasing ${dirs.length} module(s)`);
+const downloadBase = option("--download-base-url") ?? process.env["MODULES_DOWNLOAD_BASE"];
+const catalog = option("--catalog") ?? process.env["MODULES_CATALOG"] ?? "vault.json";
+const rest: string[] = [];
+
+for (let index = 2; index < process.argv.length; index += 1) {
+  const value = process.argv[index]!;
+  if (value === "--download-base-url" || value === "--catalog") {
+    index += 1;
+    continue;
+  }
+  rest.push(value);
+}
+
+const dirs = await resolveModuleDirs(rest.length === 0 ? [...OFFICIAL_MODULES] : rest);
+
+const RECOMMENDED_MODULES = ["std", "marketplace"];
+
+console.log("Releasing " + dirs.length + " module(s)");
 
 const args = [
-  "run",
-  "-A",
-  "@spicetify/creator",
   "release",
   ...dirs,
-  "--classmap-url",
-  GH_RAW_CLASSMAP_URL,
   "--output-dir",
-  "dist"
+  "dist",
+  ...RECOMMENDED_MODULES.flatMap((id) => ["--recommended", id]),
+  "--react-compiler"
 ];
 
-const proc = new Deno.Command("deno", {
-  args,
-  cwd: MODULE_ROOT,
-  stdout: "inherit",
-  stderr: "inherit"
-});
+if (downloadBase) {
+  args.push("--download-base-url", downloadBase);
+}
 
-const { code } = await proc.output();
-Deno.exit(code ?? 1);
+if (catalog) {
+  args.push("--catalog", catalog);
+}
+
+const result = runCreator(args, { stdio: "inherit" });
+process.exit(result.status ?? 1);

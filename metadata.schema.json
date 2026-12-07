@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/veryboringhwl/modules/main/metadata.schema.json",
+  "title": "Spicetify module metadata",
+  "description": "Metadata for a Spicetify v3 module.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "tags", "version", "authors", "description", "entries", "dependencies"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Relative path to this schema."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "description": "Canonical module identifier. Must match the module directory name."
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable name shown in the marketplace. Defaults to name."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preview": {
+      "type": "string",
+      "description": "Path to a preview image."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "authors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "description": {
+      "type": "string"
+    },
+    "readme": {
+      "type": "string",
+      "description": "Path to the module README."
+    },
+    "entries": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "js": {
+          "type": "string"
+        },
+        "css": {
+          "type": "string"
+        },
+        "patches": {
+          "type": "string",
+          "description": "Entry whose default export registers source patches before Spotify runs."
+        },
+        "preload": {
+          "type": "string",
+          "description": "Entry whose default export runs before the first render."
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "description": "Module identifier to semver range. The special key 'Spotify' declares which Spotify versions the module supports.",
+      "required": ["Spotify"],
+      "properties": {
+        "Spotify": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "incompatible": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "suggested": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lifecycleAdvice": {
+      "type": "string",
+      "description": "Advice when the module is enabled or disabled.",
+      "enum": ["not-needed", "reload-suggested", "reload-needed", "restart-needed"]
+    },
+    "hasVault": {
+      "type": "boolean"
+    }
+  }
+}

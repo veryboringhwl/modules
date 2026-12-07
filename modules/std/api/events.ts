@@ -1,8 +1,8 @@
-import { rxjs } from "../core/deps.ts";
+import { EventChannel } from "../core/eventChannel.ts";
 import { Platform } from "./platform.ts";
 
 import type { ModuleInstance } from "/hooks/module.ts";
-import type { PlayerState } from "/hooks/PlatformAutoGen.d.ts";
+import type { PlayerAPIState } from "/hooks/PlatformAutoGen.d.ts";
 
 export type SongProgress = {
   readonly positionMs: number;
@@ -24,7 +24,7 @@ function interpolateProgress(state: unknown): SongProgress {
   if (!state || typeof state !== "object") {
     return { positionMs: 0, isPaused: true, trackUri: null };
   }
-  const s = state as PlayerState;
+  const s = state as PlayerAPIState;
   const base = s.positionAsOfTimestamp ?? 0;
   const isPaused = s.isPaused === true;
   const capturedAt = s.timestamp;
@@ -49,13 +49,13 @@ const newEventBus = () => {
   const playerState = PlayerAPI.getState();
   return {
     Player: {
-      state_updated: new rxjs.BehaviorSubject(playerState),
-      status_changed: new rxjs.BehaviorSubject(playerState),
-      song_changed: new rxjs.BehaviorSubject(playerState),
-      onprogress: new rxjs.BehaviorSubject<SongProgress>(interpolateProgress(playerState))
+      state_updated: new EventChannel(playerState),
+      status_changed: new EventChannel(playerState),
+      song_changed: new EventChannel(playerState),
+      onprogress: new EventChannel<SongProgress>(interpolateProgress(playerState))
     },
     History: {
-      updated: new rxjs.BehaviorSubject(History.location)
+      updated: new EventChannel(History.location)
     }
   };
 };
@@ -66,17 +66,14 @@ const getEventBus = (): EventBus => (cachedEventBus ??= newEventBus());
 
 export type EventBus = ReturnType<typeof newEventBus>;
 
-function linkSubjects(
-  source: unknown,
-  target: unknown,
-  subscription: InstanceType<typeof rxjs.Subscription>
-): void {
-  if (source instanceof rxjs.BehaviorSubject) {
-    if (target instanceof rxjs.BehaviorSubject) {
-      subscription.add(source.subscribe(target));
+function linkChannels(source: unknown, target: unknown, disposers: Array<() => void>): void {
+  if (source instanceof EventChannel) {
+    if (target instanceof EventChannel) {
+      disposers.push(source.subscribe((value: unknown) => target.next(value)));
     }
     return;
   }
+
   if (
     source !== null &&
     target !== null &&
@@ -86,25 +83,27 @@ function linkSubjects(
     const sourceGroup = source as Record<string, unknown>;
     const targetGroup = target as Record<string, unknown>;
     for (const key of Object.keys(sourceGroup)) {
-      linkSubjects(sourceGroup[key], targetGroup[key], subscription);
+      linkChannels(sourceGroup[key], targetGroup[key], disposers);
     }
   }
 }
 
 export const createEventBus = (mod: ModuleInstance) => {
   const eventBus = newEventBus();
-  const subscription = new rxjs.Subscription();
-  linkSubjects(getEventBus(), eventBus, subscription);
+  const disposers: Array<() => void> = [];
+  linkChannels(getEventBus(), eventBus, disposers);
 
-  mod._jsIndex?.disposableStack.defer(() => {
-    subscription.unsubscribe();
+  mod.scope.defer(() => {
+    for (const dispose of disposers) {
+      dispose();
+    }
   });
 
   return eventBus;
 };
 
-let previousState: PlayerState | null = null;
-const playerListener = ({ data: state }: { data: PlayerState }) => {
+let previousState: PlayerAPIState | null = null;
+const playerListener = ({ data: state }: { data: PlayerAPIState }) => {
   const EventBus = getEventBus();
   EventBus.Player.state_updated.next(state);
   if (state?.item?.uri !== previousState?.item?.uri) {
@@ -122,9 +121,9 @@ const playerListener = ({ data: state }: { data: PlayerState }) => {
 
 const historyListener = (location: HistoryLocation) => getEventBus().History.updated.next(location);
 
-export function startEventHandlers() {
+export function startEventHandlers(): () => void {
   const playerEvents = Platform.getPlayerAPI().getEvents() as unknown as {
-    addListener(event: "update", listener: (event: { data: PlayerState }) => void): () => void;
+    addListener(event: "update", listener: (event: { data: PlayerAPIState }) => void): () => void;
   };
   const cancelPlayerListener = playerEvents.addListener("update", playerListener);
   const cancelHistoryListener = Platform.getHistory().listen(

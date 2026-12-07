@@ -1,4 +1,4 @@
-import { proxy } from "/hooks/util/proxy.ts";
+import { proxy } from "/hooks/runtime/proxy.ts";
 import { React, ReactDOM, ReactQuery } from "/modules/std/libs/index.ts";
 
 import { t } from "../../../shared/i18n.ts";
@@ -45,8 +45,8 @@ export const RemoteMarkdown = ({
   url,
   emptyText = t("marketplace.state.noReadme")
 }: {
-  url?: string;
-  emptyText?: string;
+  url?: string | undefined;
+  emptyText?: string | undefined;
 }) => {
   const query = ReactQuery.useQuery({
     queryKey: ["mkp-remote-markdown", url],
@@ -57,7 +57,7 @@ export const RemoteMarkdown = ({
 
       let request: RequestInfo | URL;
       if (isAbsoluteHttpUrl(url)) {
-        request = proxy(url)[0];
+        request = proxy(url);
       } else {
         request = url;
       }
@@ -86,7 +86,18 @@ export const RemoteMarkdown = ({
       const html = query.data ? fixRelativeImports(query.data) : emptyText;
       return (
         <ShadowRoot delegatesFocus={true} mode="open" styleSheets={[]}>
-          <style>@import "https://cdn.jsdelivr.xyz/npm/water.css@2/out/water.css";</style>
+          <style>{`
+            :host { color: var(--spice-text, #fff); font: 14px/1.5 var(--font-family, sans-serif); }
+            #module-readme { overflow-wrap: anywhere; }
+            #module-readme h1, #module-readme h2, #module-readme h3 { line-height: 1.25; }
+            #module-readme a { color: var(--spice-button, #1ed760); }
+            #module-readme img { max-width: 100%; height: auto; }
+            #module-readme pre, #module-readme code { font-family: monospace; }
+            #module-readme pre { overflow-x: auto; padding: 12px; background: rgba(0,0,0,.25); border-radius: 6px; }
+            #module-readme blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid var(--spice-subtext, #888); }
+            #module-readme table { border-collapse: collapse; }
+            #module-readme th, #module-readme td { border: 1px solid rgba(255,255,255,.2); padding: 4px 8px; }
+          `}</style>
           <div
             className="select-text"
             dangerouslySetInnerHTML={{ __html: html }}

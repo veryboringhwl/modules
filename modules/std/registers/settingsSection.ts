@@ -1,29 +1,34 @@
+import { replace } from "/hooks/patch.ts";
+
+import { getStdInternal } from "../core/internal.ts";
 import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
+import { createStdPatcher, deferStd } from "../core/scope.ts";
+import { React } from "../libs/react.ts";
+import { SettingsSections } from "./render.tsx";
 
-import type { React } from "../libs/react.ts";
+import type { ReactNode } from "react";
 
-const registry = new Registry<React.ReactNode>();
-registerRegistry("settingsSection", registry);
+const registry = new Registry<ReactNode>();
+deferStd(registerRegistry("settingsSection", registry));
 
-declare global {
-  var __renderSettingSections: any;
-}
+getStdInternal().__renderSettingSections = () => [
+  React.createElement(SettingsSections, { registry })
+];
 
-globalThis.__renderSettingSections = () => registry.all();
-transformer(
-  (emit) => (str) => {
-    emit();
+const SETTINGS_CHUNK = "useSectionMatchState() must be used within";
+const SETTINGS_PAGE_CHILDREN =
+  /("data-testid":"settings-page",\s*)children:(\[[^\]]*\]|[A-Za-z_$][\w$]*)/;
 
-    str = str.replace(
-      /(\(0,l\.jsx\)\([a-zA-Z_$][\w$]*,{restartContainer:[^}]+}\),\s*\(0,l\.jsx\)\([a-zA-Z_$][\w$]*,{}\))\]/,
-      "$1,...__renderSettingSections()]"
-    );
+const addSettingsSections = (_match: string, prefix: string, children: string): string => {
+  const inner = children.startsWith("[") ? children.slice(1, -1) : children;
 
-    return str;
-  },
-  {
-    wait: false,
-    glob: /^\/xpui-routes-desktop-settings\.js/
-  }
-);
+  return `${prefix}children:[${inner},...globalThis.__Internal.__renderSettingSections()]`;
+};
+
+const patch = createStdPatcher("std/settings-page");
+
+patch.module(SETTINGS_CHUNK, "slot", replace(SETTINGS_PAGE_CHILDREN, addSettingsSections), {
+  needle: '"data-testid":"settings-page"',
+  priority: 10,
+  lazy: true
+});

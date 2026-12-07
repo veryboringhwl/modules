@@ -1,12 +1,11 @@
-import { createLogger } from "/modules/std/api/index.ts";
 import { Dialog, UI } from "/modules/std/components/index.ts";
-import { createRegistrar } from "/modules/std/core/index.ts";
+import { createLogger, createRegistrar } from "/modules/std/core/index.ts";
 import { React } from "/modules/std/libs/index.ts";
-import { TopbarRightButton } from "/modules/std/registers/index.ts";
+import { TopBarActionButton } from "/modules/std/registers/index.ts";
 
-import { Menu } from "./modal.tsx";
+import { RemoteConfigModal } from "./modal.tsx";
 
-import type { ModuleInstance } from "/hooks/module.ts";
+import type { LoadContext, ModuleInstance } from "/hooks/module.ts";
 
 export let module: ModuleInstance;
 export let logger: Console;
@@ -27,26 +26,29 @@ const TopbarButton = () => {
     <>
       <Dialog
         animated={true}
+        contentLabel="Remote Config"
         isOpen={isOpen}
-        onCancel={handleClose}
-        onClose={handleClose}
-        shouldCloseOnBackdropClick={true}
-        unmountWhenClose={false}
+        onRequestClose={handleClose}
+        shouldCloseOnEsc={true}
+        shouldCloseOnOverlayClick={true}
       >
-        <Menu onClose={handleClose} />
+        <RemoteConfigModal onClose={handleClose} />
       </Dialog>
-      <TopbarRightButton
-        icon={<Icon />}
-        label="Experimental Features"
+      <TopBarActionButton
+        ariaLabel="Experimental Features"
         onClick={() => setIsOpen(true)}
-      />
+        tooltipLabel="Experimental Features"
+      >
+        <Icon />
+      </TopBarActionButton>
     </>
   );
 };
 
-export default function (mod: ModuleInstance) {
+export default function (context: LoadContext) {
+  const mod = context.module;
   logger = createLogger(mod);
   module = mod;
-  const registrar = createRegistrar(mod);
+  const registrar = createRegistrar(context.scope);
   registrar.register("topbarRightButton", <TopbarButton />);
 }

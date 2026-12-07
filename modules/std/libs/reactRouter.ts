@@ -1,8 +1,10 @@
-import { createApi, fromModule, selectExport, selectFirstExport } from "../core/expose.ts";
-import { findModuleComponentByFactory } from "../core/lazyComponent.ts";
-import { byCode, byFactorySource } from "../core/webpack.ts";
+import { lazyComponent } from "../components/lazyComponent.ts";
+import { selectFirst, selectSource } from "../core/export.ts";
+import { createApi } from "../core/late.ts";
+import { moduleBySource } from "../core/match.ts";
+import { mappings } from "../core/scope.ts";
 
-import type { LazyComponent } from "../core/lazyComponent.ts";
+import type { LazyComponent } from "../components/lazyComponent.ts";
 import type {
   createRoutesFromChildren as createRoutesFromChildrenT,
   Navigate as NavigateT,
@@ -17,13 +19,12 @@ import type {
   useNavigationType as useNavigationTypeT,
   useParams as useParamsT,
   useResolvedPath as useResolvedPathT
-} from "npm:react-router@6.30.3";
-// spotify uses v6.30.3 as of 2026-08-05
+} from "react-router";
 
 const ROUTES_REGEX =
   /\([a-zA-Z_$][\w$]*\)\{let\{children:[a-zA-Z_$][\w$]*,location:[a-zA-Z_$][\w$]*\}=[a-zA-Z_$][\w$]*/;
 
-const routerModule = byFactorySource(ROUTES_REGEX);
+const routerModule = moduleBySource(ROUTES_REGEX);
 
 export type ReactRouterApi = {
   useHref: typeof useHrefT;
@@ -43,57 +44,74 @@ export type ReactRouterApi = {
 };
 
 export const ReactRouter = createApi<ReactRouterApi>({
-  useHref: fromModule(routerModule, selectExport(byCode(new RegExp(String.raw`\.createHref\(`)))),
-  useLocation: fromModule(
+  useHref: mappings.module(
+    "lib/react-router/useHref",
     routerModule,
-    selectExport(byCode(new RegExp(String.raw`\i\.useContext\(\i\)\.location`)))
+    selectSource(/\.createHref\(/)
   ),
-  useMatch: fromModule(
+  useLocation: mappings.module(
+    "lib/react-router/useLocation",
     routerModule,
-    selectExport(byCode(new RegExp(String.raw`let\{pathname:\i\}=\i\(\)`)))
+    selectSource(new RegExp(String.raw`\i\.useContext\(\i\)\.location`))
   ),
-  useNavigate: fromModule(
+  useMatch: mappings.module(
+    "lib/react-router/useMatch",
     routerModule,
-    selectExport(byCode(new RegExp(String.raw`\.UseNavigateStable`)))
+    selectSource(new RegExp(String.raw`let\{pathname:\i\}=\i\(\)`))
   ),
-  useNavigationType: fromModule(
+  useNavigate: mappings.module(
+    "lib/react-router/useNavigate",
     routerModule,
-    selectExport(byCode(new RegExp(String.raw`\i\.useContext\(\i\)\.navigationType`)))
+    selectSource(new RegExp(String.raw`\.UseNavigateStable`))
   ),
-  useParams: fromModule(
+  useNavigationType: mappings.module(
+    "lib/react-router/useNavigationType",
     routerModule,
-    selectExport(byCode(new RegExp(String.raw`let\{matches:\i\}=\i\.useContext\(`)))
+    selectSource(new RegExp(String.raw`\i\.useContext\(\i\)\.navigationType`))
   ),
-  useResolvedPath: fromModule(
+  useParams: mappings.module(
+    "lib/react-router/useParams",
     routerModule,
-    selectExport(
-      byCode(new RegExp(String.raw`,\{pathname:\i\}=\i\(\),[\s\S]*?return\s*\i\.useMemo\(`))
+    selectSource(new RegExp(String.raw`let\{matches:\i\}=\i\.useContext\(`))
+  ),
+  useResolvedPath: mappings.module(
+    "lib/react-router/useResolvedPath",
+    routerModule,
+    selectSource(new RegExp(String.raw`,\{pathname:\i\}=\i\(\),[\s\S]*?return\s*\i\.useMemo\(`))
+  ),
+  Router: mappings.module(
+    "lib/react-router/Router",
+    routerModule,
+    selectSource({ matches: ["navigationType", "static"], mode: "all" })
+  ),
+  Routes: mappings.module("lib/react-router/Routes", routerModule, selectSource(ROUTES_REGEX)),
+  Route: mappings.module(
+    "lib/react-router/Route",
+    routerModule,
+    selectSource(
+      /^function [a-zA-Z_$][\w$]*\([a-zA-Z_$][\w$]*\)\{\(0,[a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*\)\(!1\)\}$/
     )
   ),
-  Router: fromModule(
+  Navigate: mappings.module(
+    "lib/react-router/Navigate",
     routerModule,
-    selectExport(byCode({ matches: ["navigationType", "static"], mode: "all" }))
+    selectSource(new RegExp(String.raw`\.useEffect\(`))
   ),
-  Routes: fromModule(routerModule, selectExport(byCode(ROUTES_REGEX))),
-  Route: fromModule(
+  Outlet: mappings.module(
+    "lib/react-router/Outlet",
     routerModule,
-    selectExport(
-      byCode(
-        /^function [a-zA-Z_$][\w$]*\([a-zA-Z_$][\w$]*\)\{\(0,[a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*\)\(!1\)\}$/
-      )
+    selectSource(new RegExp(String.raw`\i\.useContext\(\i\)\.outlet`))
+  ),
+  createRoutesFromChildren: mappings.module(
+    "lib/react-router/createRoutesFromChildren",
+    routerModule,
+    selectSource(new RegExp(String.raw`\.Children\.forEach\(`))
+  ),
+  InstrumentedNavigate: lazyComponent(
+    mappings.module(
+      "lib/react-router/instrumented-navigate",
+      moduleBySource(new RegExp(String.raw`interactionId\?\?\i\.getInteractionId`)),
+      selectFirst
     )
-  ),
-  Navigate: fromModule(routerModule, selectExport(byCode(new RegExp(String.raw`\.useEffect\(`)))),
-  Outlet: fromModule(
-    routerModule,
-    selectExport(byCode(new RegExp(String.raw`\i\.useContext\(\i\)\.outlet`)))
-  ),
-  createRoutesFromChildren: fromModule(
-    routerModule,
-    selectExport(byCode(new RegExp(String.raw`\.Children\.forEach\(`)))
-  ),
-  InstrumentedNavigate: findModuleComponentByFactory(
-    byFactorySource(new RegExp(String.raw`interactionId\?\?\i\.getInteractionId`)),
-    selectFirstExport
   )
 });

@@ -1,84 +1,97 @@
-import { UI } from "../components/componentLibrary.ts";
-import { Tooltip } from "../components/reactComponents.ts";
+import { replaceAll } from "/hooks/patch.ts";
+
+import { lazyComponent } from "../components/lazyComponent.ts";
+import { getStdInternal } from "../core/internal.ts";
 import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
-import { classnames } from "../libs/classNames.ts";
+import { createStdPatcher, deferStd, mappings } from "../core/scope.ts";
 import { React } from "../libs/react.ts";
+import { PlaybarButtons } from "./render.tsx";
 
-const registry = new (class extends Registry<React.ReactNode> {
-  override add(value: React.ReactNode): this {
-    refresh?.();
-    return super.add(value);
-  }
+import type { LazyComponent } from "../components/lazyComponent.ts";
+import type { IconProps } from "../components/types.tsx";
 
-  override delete(value: React.ReactNode): boolean {
-    refresh?.();
-    return super.delete(value);
-  }
-})();
-registerRegistry("playbarButton", registry);
+const registry = new Registry<React.ReactNode>();
+deferStd(registerRegistry("playbarButton", registry));
 
-let refresh: React.DispatchWithoutAction | undefined;
+getStdInternal().__renderPlaybarButtons = () => [React.createElement(PlaybarButtons, { registry })];
 
-declare global {
-  var __renderNowPlayingBarButtons: any;
-}
+const patch = createStdPatcher("std/playbar-button");
 
-globalThis.__renderNowPlayingBarButtons = () => [
-  React.createElement(() => {
-    [, refresh] = React.useReducer((n) => n + 1, 0);
-    return <>{registry.all()}</>;
-  })
-];
-
-transformer(
-  (emit) => (str) => {
-    str = str.replace(
-      /(desktop-npb-extra\.queueButton[\s\S]*?children:\s*\[)/,
-      "$1...__renderNowPlayingBarButtons(),"
-    );
-
-    emit();
-    return str;
-  },
-  {
-    glob: /^\/dwp-now-playing-bar\.js/
-  }
+patch.module(
+  "desktop-npb-extra.queueButton",
+  "playbar-button",
+  // adds __renderPlaybarButtons in 2 places so both
+  // regular row and compact row renders custom buttons
+  replaceAll(
+    {
+      match:
+        /(desktop-npb-extra\.queueButton[\s\S]*?className:[\w$]+\(\)\([\w$]+,"[^"]+"\),children:\[)/,
+      replace: "$1...globalThis.__Internal.__renderPlaybarButtons(),"
+    },
+    {
+      match: /(desktop-npb-extra\.queueButton[\s\S]*?className:[\w$]+,children:\[)/,
+      replace: "$1...globalThis.__Internal.__renderPlaybarButtons(),"
+    }
+  ),
+  { lazy: true }
 );
 
-export type PlaybarButtonProps = {
+const NOW_PLAYING_BAR_BUTTON =
+  /(let\s+[A-Za-z_$][\w$]*)=(\(0,[A-Za-z_$][\w$]*\.forwardRef\)\(\([^)]*\)=>\{[\s\S]*?isActiveNoIndicator[\s\S]*?hideActiveIndicator)/;
+
+patch.module(
+  NOW_PLAYING_BAR_BUTTON,
+  "now-playing-bar-button",
+  (source) => {
+    const next = source.replace(
+      NOW_PLAYING_BAR_BUTTON,
+      "$1=globalThis.__Internal.__NowPlayingBarButton=$2"
+    );
+
+    if (next === source) {
+      throw new Error("std/playbar-button: could not capture Spotify's NowPlayingBarButton");
+    }
+
+    return next;
+  },
+  { needle: "isActiveNoIndicator" }
+);
+
+export interface NowPlayingBarButtonProps {
   label: string;
-  isActive?: boolean;
-  isActiveNoIndicator?: boolean;
-  disabled?: boolean;
-  icon?: React.ReactNode;
-  onClick: () => void;
-};
-export const PlaybarButton = ({
-  label,
-  isActive = false,
-  isActiveNoIndicator = false,
-  disabled = false,
-  icon,
-  onClick
-}: PlaybarButtonProps) => {
-  return (
-    <Tooltip label={label}>
-      <UI.ButtonTertiary
-        aria-label={label}
-        aria-pressed={isActive}
-        className={classnames(MAP.main.playbar.buttons.button.wrapper, {
-          [MAP.main.playbar.buttons.button.wrapper__indicator]: isActive,
-          [MAP.main.playbar.buttons.button.wrapper__active]: isActive || isActiveNoIndicator
-        })}
-        data-active={isActive.toString()}
-        disabled={disabled}
-        iconOnly={
-          React.isValidElement(icon) ? (props) => React.cloneElement(icon, props) : undefined
-        }
-        onClick={onClick}
-        size="small"
-      />
-    </Tooltip>
+  icon: React.ComponentType<IconProps>;
+  isActive?: boolean | undefined;
+  isActiveNoIndicator?: boolean | undefined;
+  hideActiveIndicator?: boolean | undefined;
+  disabled?: boolean | undefined;
+  onToggle?: React.MouseEventHandler<HTMLButtonElement> | undefined;
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
+  testId?: string | undefined;
+  restoreFocusKey?: string | undefined;
+  preserveTrackListSelection?: boolean | undefined;
+  ariaDescribedby?: string | undefined;
+  dialogExpanded?: boolean | undefined;
+}
+
+function capturedNowPlayingBarButton<T>(): () => T {
+  return () => {
+    const component = getStdInternal().__NowPlayingBarButton;
+
+    if (component === undefined) {
+      throw new Error("std/playbar-button: Spotify's NowPlayingBarButton was not captured");
+    }
+
+    return component as T;
+  };
+}
+
+export const NowPlayingBarButton: LazyComponent<NowPlayingBarButtonProps> =
+  lazyComponent<NowPlayingBarButtonProps>(
+    mappings.deferModule<React.ComponentType<NowPlayingBarButtonProps>>(
+      "component/NowPlayingBarButton",
+      NOW_PLAYING_BAR_BUTTON,
+      capturedNowPlayingBarButton<React.ComponentType<NowPlayingBarButtonProps>>(),
+      { needle: "isActiveNoIndicator", required: true }
+    )
   );
-};

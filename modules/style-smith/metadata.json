@@ -1,0 +1,20 @@
+{
+  "$schema": "../../metadata.schema.json",
+  "name": "style-smith",
+  "tags": ["extension", "theming", "color", "palette", "configlet"],
+  "preview": "./assets/PREVIEW.png",
+  "version": "0.3.0",
+  "authors": ["Delusoire", "harbassan"],
+  "description": "Create custom color palettes and CSS configlets for any theme.",
+  "readme": "./assets/README.md",
+  "entries": {
+    "js": "index.js",
+    "css": "index.css",
+    "preload": "preload.js"
+  },
+  "dependencies": {
+    "Spotify": ">=1.3.13",
+    "std": ">=0.1.0"
+  },
+  "lifecycleAdvice": "not-needed"
+}

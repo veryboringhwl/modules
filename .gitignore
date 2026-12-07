@@ -1,9 +1,12 @@
 /dist/
-/classmap.json
 
 /modules/*/**/*.js
 /modules/*/**/*.css
 /modules/*/timestamp
-/modules/*/classmap.d.ts
 
 /modules/lyrics-plus
+
+node_modules/
+/types/hooks/
+/types/std/
+/types/style-smith/

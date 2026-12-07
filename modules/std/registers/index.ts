@@ -5,17 +5,17 @@ import "./playbarButton.tsx";
 import "./playbarWidget.tsx";
 import "./root.ts";
 import "./route.ts";
-import "./settingsSection.ts";
 import "./topbarLeftButton.tsx";
 import "./topbarRightButton.tsx";
+import "./settingsSection.ts";
 
-export { useMenuItem } from "./menu.tsx";
-export { NavLink, type NavLinkProps } from "./navlink.tsx";
+export { useMenuItem } from "../hooks/useMenuItem.ts";
 export { Machine, type StateMachine } from "./panel.ts";
-export { PlaybarButton, type PlaybarButtonProps } from "./playbarButton.tsx";
+export { NavLink, type NavLinkProps } from "./navlink.tsx";
+export { NowPlayingBarButton, type NowPlayingBarButtonProps } from "./playbarButton.tsx";
 export { PlaybarWidget, type PlaybarWidgetProps } from "./playbarWidget.tsx";
-export { TopbarLeftButton } from "./topbarLeftButton.tsx";
-export { TopbarRightButton } from "./topbarRightButton.tsx";
+export { TopbarLeftButton, type TopbarLeftButtonProps } from "./topbarLeftButton.tsx";
+export { TopBarActionButton, type TopBarActionButtonProps } from "./topbarRightButton.tsx";
 
 export type RegisterType =
   | "menu"

@@ -1,4 +1,4 @@
-import { UI } from "./componentLibrary.ts";
+import { UI } from "../components/encore.ts";
 
 export const createIconComponent = ({
   icon,

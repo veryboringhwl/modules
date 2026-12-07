@@ -24,5 +24,7 @@ Stream Spotify music without interruptions — block ads and unlock premium-like
 Install via the Spicetify Marketplace module, or build from source:
 
 ```sh
-cd modules && deno task pw:build && deno task pw:enable
+cd modules
+bun run build modules/adblock
+bun run enable modules/adblock
 ```

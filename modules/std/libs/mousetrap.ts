@@ -1,9 +1,9 @@
-import { byProps, resolveInto } from "../core/webpack.ts";
+import { lazyCallable } from "../core/late.ts";
+import { exportByProps } from "../core/match.ts";
+import { mappings } from "../core/scope.ts";
 
-import type MousetrapT from "npm:@types/mousetrap";
+import type MousetrapT from "mousetrap";
 
-export let Mousetrap: typeof MousetrapT;
+const ready = mappings.export<typeof MousetrapT>("lib/mousetrap", exportByProps("addKeycodes"));
 
-resolveInto<typeof MousetrapT>(byProps("addKeycodes"), (value) => {
-  Mousetrap = value;
-});
+export const Mousetrap: typeof MousetrapT = lazyCallable("Mousetrap", ready);

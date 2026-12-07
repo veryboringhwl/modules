@@ -4,6 +4,7 @@ import { React, ReactRouter } from "/modules/std/libs/index.ts";
 import { t } from "../../../shared/i18n.ts";
 import {
   executeMarketplaceAction,
+  getDisplayName,
   getPrimaryAction,
   getSecondaryAction
 } from "../../catalog/services/catalogService.ts";
@@ -13,25 +14,28 @@ import type { MarketplaceCatalogItem } from "../../catalog/types.ts";
 import type { Module, ModuleInstance } from "/hooks/module.ts";
 
 const parseArtifactPath = (artifactUrl: string) => {
-  const cleanArtifactUrl = artifactUrl.split("?")[0].split("#")[0];
+  const cleanArtifactUrl = artifactUrl.split(/[?#]/)[0] ?? "";
   const basename = cleanArtifactUrl.slice(cleanArtifactUrl.lastIndexOf("/") + 1);
   const match = basename.match(/^(?<moduleIdentifier>[^@]+)@(?<version>[^@]+)\.zip$/);
   if (!match?.groups) {
     return null;
   }
 
-  const rawIdentifier = match.groups.moduleIdentifier;
+  const { moduleIdentifier: rawIdentifier, version } = match.groups;
+  if (!rawIdentifier || !version) {
+    return null;
+  }
 
   return {
     moduleIdentifier: rawIdentifier,
-    version: match.groups.version
+    version
   };
 };
 
 const isAbsoluteHttpUrl = (value: string) =>
   value.startsWith("http://") || value.startsWith("https://");
 
-const stripSearchAndHash = (value: string) => value.split("#")[0].split("?")[0];
+const stripSearchAndHash = (value: string) => value.split(/[?#]/)[0] ?? "";
 
 const resolveReadmeUrl = (metadataUrl: string | null, readmePath: string | undefined) => {
   if (!readmePath) {
@@ -86,9 +90,7 @@ const hydrateMetadata = async (instance: ModuleInstance) => {
 
   try {
     await instance.ensureMetadata();
-  } catch {
-    // Keep page functional even when metadata endpoint fails.
-  }
+  } catch {}
 };
 
 const resolveMarketplaceInstance = async (
@@ -186,6 +188,9 @@ export const ModulePage = () => {
 
     try {
       const hasSucceeded = await executeMarketplaceAction(item, primaryAction.kind);
+      if (hasSucceeded === "canceled") {
+        return;
+      }
       if (!hasSucceeded) {
         setErrorMessage(
           t("marketplace.errors.actionFailed", {
@@ -222,6 +227,9 @@ export const ModulePage = () => {
 
     try {
       const hasSucceeded = await executeMarketplaceAction(item, secondaryAction.kind);
+      if (hasSucceeded === "canceled") {
+        return;
+      }
       if (!hasSucceeded) {
         setErrorMessage(
           t("marketplace.errors.actionFailed", {
@@ -254,7 +262,7 @@ export const ModulePage = () => {
   }
 
   const metadata = item?.metadata;
-  const title = metadata?.name ?? t("marketplace.modulePage.title");
+  const title = item ? getDisplayName(item) : t("marketplace.modulePage.title");
   const readmeUrl = resolveReadmeUrl(item?.instance.getMetadataURL() ?? null, metadata?.readme);
 
   const primaryAction = item ? getPrimaryAction(item) : null;

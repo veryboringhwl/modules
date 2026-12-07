@@ -1,80 +1,74 @@
+import { getStdInternal } from "../core/internal.ts";
 import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
+import { createStdPatcher, deferStd } from "../core/scope.ts";
 import { React } from "../libs/react.ts";
 
-type __MenuContext = React.Context<MenuContext>;
+const menuPatch = createStdPatcher("std/menu-layout");
 
-declare global {
-  var __MenuContext: __MenuContext;
-}
+menuPatch.module(
+  { matches: ["getInitialFocusElement", "encore-layout-themes", "EncoreMenu"], mode: "all" },
+  "menu-items",
+  (source) => {
+    const trigger = source.match(/\{triggerElement:([\w_$]+)\}=\(0,[\w_$]+\.fd\)\(\)/)?.[1];
+    const withinPopover = source.match(/withinPopover:([\w_$]+)=!1/)?.[1];
 
-type MenuContext = {
-  props: any;
-  trigger: string;
-  target: HTMLElement;
-};
+    if (!trigger || !withinPopover) {
+      throw new Error("menu layout changed");
+    }
 
-const registry = new (class extends Registry<React.ReactNode> {
-  override add(value: React.ReactNode): this {
-    refresh?.();
-    return super.add(value);
-  }
+    const next = source.replace(
+      /(\.\.\.[\w_$]+,children:)([\w_$]+)\}/,
+      `$1${trigger}&&!${withinPopover}?globalThis.__Internal.__withMenuItems($2):$2}`
+    );
 
-  override delete(value: React.ReactNode): boolean {
-    refresh?.();
-    return super.delete(value);
-  }
-})();
-registerRegistry("menu", registry);
+    if (next === source) {
+      throw new Error("menu children changed");
+    }
 
-let refresh: React.DispatchWithoutAction | undefined;
+    return next;
+  },
+  { needle: "encore-layout-themes" }
+);
 
-export const useMenuItem = () => React.useContext(globalThis.__MenuContext);
+const registry = new Registry<React.ReactNode>();
+deferStd(registerRegistry("menu", registry));
 
-declare global {
-  var __renderMenuItems: any;
-}
+const std = getStdInternal();
+const renderMenuItems = () => registry.all();
 
-globalThis.__renderMenuItems = () => [
-  React.createElement(() => {
-    [, refresh] = React.useReducer((n) => n + 1, 0);
-    return <>{registry.all()}</>;
-  })
+std.__renderMenuItems = renderMenuItems;
+
+std.__withMenuItems = (children: React.ReactNode) => [
+  ...React.Children.toArray(renderMenuItems()),
+  ...React.Children.toArray(children)
 ];
 
-transformer(
-  (emit) => (str) => {
-    str = str.replace(/("Menu".+?children:)([\w$][\w$\d]*)/, "$1[__renderMenuItems(),$2].flat()");
+const patch = createStdPatcher("std/menu");
 
-    const contextMenuBlockMatch = str.match(
-      /[\w_$]+\s*=\s*\({menu:[\s\S]+?"context-menu"[\s\S]+?\}\)/
-    );
-    if (!contextMenuBlockMatch) return str;
-    const contextMenuBlock = contextMenuBlockMatch[0];
-
-    const argsMatch = contextMenuBlock.match(/^[\w_$]+\s*=\s*\(\{([^}]+)\}\)/);
-    const argsString = argsMatch ? argsMatch[1] : "";
-
-    const menu = argsString.match(/menu:\s*([\w_$]+)/)?.[1] ?? "null";
-    const trigger = argsString.match(/trigger:\s*([\w_$]+)/)?.[1] ?? "null";
-    const target = argsString.match(/triggerRef:\s*([\w_$]+)/)?.[1] ?? "null";
-
-    const react = contextMenuBlock.match(/([\w_$]+)\.useRef/)?.[1] ?? "i";
-
-    const value = `{props:${menu}?.props,trigger:${trigger},target:${target}}`;
-
-    str = str.replace(
-      /render:\s*([\w_$]+|\(([\w_$]+)\))\s*=>\s*(\(0,([\w_$]+)\.jsx\)\("div",\{[^}]+:"context-menu"[\s\S]+?\}\))/,
-      (_, fullArgs, singleArg, originalRender, jsxVar) => {
-        const argName = singleArg || fullArgs;
-        return `render:(${argName})=>{const value=${value};return (${jsxVar}.jsx)((globalThis.__MenuContext??=${react}.createContext(null)).Provider,{value,children:((${argName})=>${originalRender})(${argName})})}`;
-      }
+patch.module(
+  { matches: ['"data-testid":"context-menu"', "triggerRef"], mode: "all" },
+  "context-menu",
+  (source) => {
+    const react = source.match(/([\w_$]+)\.useRef/)?.[1];
+    const args = source.match(
+      /\(\{menu:([\w_$]+),[^}]*?trigger:([\w_$]+),[^}]*?triggerRef:([\w_$]+)/
     );
 
-    emit();
-    return str;
+    if (!react || !args) {
+      throw new Error("context menu arguments changed");
+    }
+
+    const [, menu, trigger, target] = args;
+    const next = source.replace(
+      /children:\(0,([\w_$]+)\.jsx\)\(([\w_$]+)\.([\w_$]+),\{value:([\w_$]+),children:([\w_$]+)\?([\w_$]+):null\}\)/,
+      `children:(0,$1.jsx)($2.$3,{value:$4,children:$5?(0,$1.jsx)((globalThis.__Internal.__MenuContext??=${react}.createContext(null)).Provider,{value:{props:${menu}?.props,trigger:${trigger},target:${target}},children:$6}):null})`
+    );
+
+    if (next === source) {
+      throw new Error("context menu render changed");
+    }
+
+    return next;
   },
-  {
-    glob: /^\/xpui-modules\.js/
-  }
+  { needle: '"data-testid":"context-menu"' }
 );

@@ -1,14 +1,28 @@
-import { Cards, display } from "/modules/std/components/index.ts";
+import { Cards } from "/modules/std/components/index.ts";
+import { display } from "/modules/std/components/index.ts";
 import { React } from "/modules/std/libs/index.ts";
 
 import { t } from "../../../shared/i18n.ts";
 import { RemoteMarkdown } from "../../module/components/RemoteMarkdown.tsx";
+import { getPendingReloadStatusLabel } from "../lifecycle.ts";
+import { getDisplayName } from "../services/catalogService.ts";
 
 import type {
   MarketplaceActionDescriptor,
   MarketplaceActionKind,
   MarketplaceCatalogItem
 } from "../types.ts";
+
+const safeExternalHref = (value: string | null | undefined): string | undefined => {
+  if (!value) {
+    return undefined;
+  }
+  try {
+    return new URL(value).protocol === "https:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 interface ModuleCardProps {
   item: MarketplaceCatalogItem;
@@ -25,7 +39,7 @@ interface ModuleCardProps {
 }
 
 const statusLabels = (item: MarketplaceCatalogItem): string[] => {
-  return [
+  const labels = [
     item.instance.isLocal()
       ? t("marketplace.card.status.local")
       : t("marketplace.card.status.remote"),
@@ -39,6 +53,13 @@ const statusLabels = (item: MarketplaceCatalogItem): string[] => {
       ? t("marketplace.card.status.loaded")
       : t("marketplace.card.status.unloaded")
   ];
+
+  const pendingReload = getPendingReloadStatusLabel(item.instance);
+  if (pendingReload !== null) {
+    labels.push(pendingReload);
+  }
+
+  return labels;
 };
 
 const MAX_TAGS = 4;
@@ -93,19 +114,19 @@ export const ModuleCard = ({
   onToggleSelected
 }: ModuleCardProps) => {
   const { metadata } = item;
-  const name = metadata?.name ?? item.identifier;
+  const name = getDisplayName(item);
   const description = metadata?.description ?? t("marketplace.state.noDescription");
   const metadataUrl = item.instance.getMetadataURL();
   const previewUrl = resolveAssetUrl(metadata?.preview, metadataUrl);
   const readmeUrl = resolveAssetUrl(metadata?.readme, metadataUrl);
   const authors = metadata?.authors ?? [];
-  const importantTags = metadata?.hasMixins ? ["mixins"] : [];
+  const importantTags = metadata?.entries.patches !== undefined ? ["patches"] : [];
   const tags = (metadata?.tags ?? []).filter(
     (tag) => !["theme", "app", "extension", "snippet", "lib"].includes(tag)
   );
   const [isTagsExpanded, setIsTagsExpanded] = React.useState(false);
   const hasDetails = !!item.instance.getRemoteArtifactURL();
-  const externalHref = item.instance.getRemoteArtifactURL();
+  const externalHref = safeExternalHref(item.instance.getRemoteArtifactURL());
 
   const allTags = [...importantTags, ...tags];
   const visibleTags = isTagsExpanded ? allTags : allTags.slice(0, MAX_TAGS);

@@ -1,14 +1,19 @@
-import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
-import { React } from "../libs/react.ts";
+import { replace } from "/hooks/patch.ts";
 
-import type { createMachine as createMachineT } from "npm:xstate";
+import { getStdInternal } from "../core/internal.ts";
+import { Registry, registerRegistry } from "../core/registry.ts";
+import { createStdPatcher, deferStd, ignoreStdAbort } from "../core/scope.ts";
+
+import type React from "react";
+import type { createMachine as createMachineT } from "xstate";
 
 export type StateMachine = ReturnType<typeof createMachineT>;
 export let Machine: StateMachine;
 
+// fix this later
+
 const registry = new (class extends Registry<React.ReactNode> {
-  private static NodeHash = Symbol.for("NodeHash");
+  static NodeHash = Symbol.for("NodeHash");
 
   getHash(value: React.ReactNode) {
     if (!this.has(value)) {
@@ -74,15 +79,11 @@ const registry = new (class extends Registry<React.ReactNode> {
     return super.delete(item);
   }
 })();
-registerRegistry("panel", registry);
+deferStd(registerRegistry("panel", registry));
 
 const stateToNode = new Map<string, React.ReactNode>();
 
-declare global {
-  var __renderPanel: any;
-}
-
-globalThis.__renderPanel = (state: string) => {
+getStdInternal().__renderPanel = (state: string) => {
   if (!state.startsWith("bespoke_")) {
     return null;
   }
@@ -94,75 +95,58 @@ let ON: Record<string, any> = {};
 const STATES: Record<string, any> = {};
 const ACTIONS: Record<string, any> = {};
 
-transformer(
-  (emit) => (str) => {
-    emit();
-    str = str.replace(
-      /(=\(0,[a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*\)\(\{id:"RightPanelState)/,
-      "=__Machine$1"
-    );
+const patch = createStdPatcher("std/panel");
 
-    Object.defineProperty(globalThis, "__Machine", {
-      set: ($: StateMachine) => {
-        Machine = $;
+void patch
+  .waitForGlobal<StateMachine>("__Internal.__Machine", ($) => {
+    Machine = $;
 
-        queueMicrotask(() => {
-          ON = {
-            ...ON,
-            ...Machine.config.states?.disabled.on,
-            panel_close_click: [
-              {
-                target: "disabled"
-              }
-            ]
-          };
-          delete ON.playback_autoplay_context_changed;
-
-          for (const [_k, v] of Object.entries(Machine.config.states!)) {
-            v.on = new Proxy(v.on!, {
-              get(target, p, _receiver) {
-                // @ts-expect-error
-                if (p.startsWith("bespoke_")) {
-                  // @ts-expect-error
-                  return ON[p];
-                }
-                // @ts-expect-error
-                return target[p];
-              }
-            });
+    queueMicrotask(() => {
+      ON = {
+        ...ON,
+        ...Machine.config.states?.["disabled"]?.on,
+        panel_close_click: [
+          {
+            target: "disabled"
           }
+        ]
+      };
+      delete ON["playback_autoplay_context_changed"];
 
-          Object.setPrototypeOf(Machine.config.states!, STATES);
-          //@ts-expect-error
-          Machine._options.actions = ACTIONS;
+      for (const [_k, v] of Object.entries(Machine.config.states!)) {
+        v.on = new Proxy(v.on!, {
+          get(target, p, _receiver) {
+            // @ts-expect-error
+            if (p.startsWith("bespoke_")) {
+              // @ts-expect-error
+              return ON[p];
+            }
+            // @ts-expect-error
+            return target[p];
+          }
         });
-      },
-      get: () => Machine
+      }
+
+      Object.setPrototypeOf(Machine.config.states!, STATES);
+      //@ts-expect-error
+      Machine._options.actions = ACTIONS;
     });
+  })
+  .catch(ignoreStdAbort);
 
-    str = str.replace(
-      /((?=(?:(?!default:)[\s\S])*?\.Queue:)(?=(?:(?!default:)[\s\S])*?\.DevicePicker:)(?=(?:(?!default:)[\s\S])*?\.Disabled:)(?:case\s+[\w$]+\.[\w$]+\.\w+:\s*)+return\s*!0;\s*default:\s*)/,
-      "$1return true;"
-    );
-
-    return str;
-  },
-  {
-    glob: /^\/xpui-modules\.js/
-  }
+patch.module('id:"RightPanelState', "machine", (source) =>
+  source.replace(
+    /(=\(0,[a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]+\)\(\{id:"RightPanelState)/,
+    "=globalThis.__Internal.__Machine$1"
+  )
 );
 
-transformer(
-  (emit) => (str) => {
-    str = str.replace(
-      /("PanelSection"[\s\S]*?pageId[\s\S]*?children\s*:\s*\[\s*)(?=(?:(?!in:)[\s\S])*?in:\s*([a-zA-Z_$][\w$]*)\s*===)/,
-      "$1__renderPanel($2),"
-    );
-    emit();
-
-    return str;
-  },
-  {
-    glob: /^\/dwp-panel-section\.js/
-  }
+patch.module(
+  { matches: ["PanelSection:()=>", "pageId"], mode: "all" },
+  "panel-section",
+  replace(
+    /("PanelSection"[\s\S]*?pageId[\s\S]*?children\s*:\s*\[\s*)(?=(?:(?!isActive:)[\s\S])*?isActive:\s*([a-zA-Z_$][\w$]*)\s*===)/,
+    "$1globalThis.__Internal.__renderPanel($2),"
+  ),
+  { lazy: true }
 );

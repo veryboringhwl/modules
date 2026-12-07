@@ -1,0 +1,15 @@
+{
+  "$schema": "../../metadata.schema.json",
+  "name": "test-snippet",
+  "displayName": "Now Playing Bar Test",
+  "tags": ["snippet"],
+  "version": "0.1.0",
+  "authors": ["veryboringhwl"],
+  "description": "Test CSS snippet for the now playing bar.",
+  "entries": {
+    "css": "index.css"
+  },
+  "dependencies": {
+    "Spotify": ">=1.3.13"
+  }
+}

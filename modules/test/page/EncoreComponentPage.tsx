@@ -4,7 +4,7 @@ import { logger } from "../load.tsx";
 import { Card, type CardPropDoc } from "./Components/Card.tsx";
 import { Section } from "./Components/Section.tsx";
 
-import type { React } from "/modules/std/libs/index.ts";
+import type React from "react";
 
 const Icon = (props: React.ComponentProps<typeof UI.Icon>) => (
   <UI.Icon {...props} viewBox="0 0 24 24">

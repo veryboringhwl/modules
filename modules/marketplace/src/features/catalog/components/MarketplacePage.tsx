@@ -1,22 +1,17 @@
-import {
-  getProp,
-  type RTree,
-  TreeNodeVal,
-  useChipFilter,
-  useDropdown,
-  useSearchBar
-} from "/modules/std/components/index.ts";
+import { getRecommendedModules } from "/hooks/module.ts";
+import { UI, display, hide, type RTree, TreeNodeVal } from "/modules/std/components/index.ts";
+import { getProp, useChipFilter, useDropdown, useSearchBar } from "/modules/std/hooks/index.ts";
+import { useSetting } from "/modules/std/hooks/index.ts";
 import { React, ReactRouter } from "/modules/std/libs/index.ts";
 
-import { settings } from "../../../../load.tsx";
 import { t } from "../../../shared/i18n.ts";
-import { SETTINGS } from "../../../shared/settings.ts";
 import { useMarketplaceCatalog } from "../hooks/useMarketplaceCatalog.ts";
-import { getCatalogKey } from "../services/catalogService.ts";
+import { getCatalogKey, getDisplayName } from "../services/catalogService.ts";
 import { ModuleCard } from "./ModuleCard.tsx";
 import { VersionControlsDialog } from "./VersionControlsDialog.tsx";
 
 import type { MarketplaceCatalogItem } from "../types.ts";
+import type { Setting } from "/modules/std/api/index.ts";
 
 const SortOptions = {
   default: () => t("marketplace.sort.default"),
@@ -25,7 +20,7 @@ const SortOptions = {
   random: () => t("marketplace.sort.random")
 };
 
-const sortLabel = (item: MarketplaceCatalogItem) => item.metadata?.name ?? item.identifier;
+const sortLabel = (item: MarketplaceCatalogItem) => getDisplayName(item);
 
 const SortFns: Record<
   keyof typeof SortOptions,
@@ -46,12 +41,8 @@ const SortFns: Record<
 const hasTag = (item: MarketplaceCatalogItem, tag: string) =>
   item.metadata?.tags.includes(tag) ?? false;
 
-const coreModuleNames = new Set(["std", "marketplace"]);
-const isCoreModuleItem = (item: MarketplaceCatalogItem) => {
-  const normalizedIdentifier = item.identifier.toLowerCase().replace(/^\/+/, "");
-  const tail = normalizedIdentifier.split("/").at(-1) ?? normalizedIdentifier;
-  return coreModuleNames.has(tail);
-};
+const isRecommendedItem = (item: MarketplaceCatalogItem) =>
+  getRecommendedModules().includes(item.identifier);
 
 const enabledFilterLabels = { enabled: { [TreeNodeVal]: t("marketplace.filters.enabled") } };
 const enabledFilterFns = {
@@ -60,7 +51,11 @@ const enabledFilterFns = {
   }
 };
 
-export const MarketplacePage = () => {
+interface MarketplacePageProps {
+  hideRecommendedModules: Setting<boolean>;
+}
+
+export const MarketplacePage = ({ hideRecommendedModules }: MarketplacePageProps) => {
   const {
     items,
     isLoading,
@@ -84,11 +79,15 @@ export const MarketplacePage = () => {
     selectedKeys,
     setSelectionKeys,
     selectOnly,
-    selectVersion
+    selectVersion,
+    updates,
+    isUpdating,
+    updateError,
+    updateAll
   } = useMarketplaceCatalog();
 
   const lastSelectedKeyRef = React.useRef<string | null>(null);
-  const hideCoreModules = settings.useSetting(SETTINGS.hideCoreModules, false);
+  const { value: hideRecommended } = useSetting(hideRecommendedModules);
   const [isVersionDialogOpen, setVersionDialogOpen] = React.useState(false);
   const navigate = ReactRouter.useNavigate();
 
@@ -107,7 +106,7 @@ export const MarketplacePage = () => {
   const filterFns = React.useMemo<RTree<(item: MarketplaceCatalogItem) => boolean>>(
     () => ({
       [TreeNodeVal]: (item) => {
-        if (hideCoreModules && isCoreModuleItem(item)) {
+        if (hideRecommended && isRecommendedItem(item)) {
           return false;
         }
 
@@ -134,7 +133,7 @@ export const MarketplacePage = () => {
         ...enabledFilterFns
       }
     }),
-    [hideCoreModules]
+    [hideRecommended]
   );
 
   const [searchbar, search] = useSearchBar({
@@ -145,7 +144,9 @@ export const MarketplacePage = () => {
   const [sortbox, sortOption] = useDropdown({ options: SortOptions });
   const sortFn = SortFns[sortOption];
 
-  const [chipFilter, selectedFilters] = useChipFilter(availableFilters);
+  const [chipFilter, selectedFilters] = useChipFilter(availableFilters, {
+    clearLabel: t("marketplace.filters.clear")
+  });
 
   const selectedFilterFns = React.useMemo(
     () =>
@@ -260,6 +261,36 @@ export const MarketplacePage = () => {
     ]
   );
 
+  const onUpdateAll = React.useCallback(async () => {
+    const applied = await updateAll();
+    if (!applied.length) {
+      return;
+    }
+
+    display({
+      title: t("marketplace.updates.title"),
+      isLarge: false,
+      content: (
+        <div>
+          <p>{t("marketplace.updates.body", { count: applied.length })}</p>
+          <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+            <UI.ButtonSecondary onClick={() => hide()}>
+              {t("marketplace.updates.later")}
+            </UI.ButtonSecondary>
+            <UI.ButtonPrimary
+              onClick={() => {
+                hide();
+                document.location.reload();
+              }}
+            >
+              {t("marketplace.updates.reload")}
+            </UI.ButtonPrimary>
+          </div>
+        </div>
+      )
+    });
+  }, [updateAll]);
+
   const onToggleSelected = React.useCallback(
     (item: MarketplaceCatalogItem, event?: React.MouseEvent<HTMLElement>) => {
       if (event && (event.shiftKey || event.ctrlKey || event.metaKey)) {
@@ -292,6 +323,18 @@ export const MarketplacePage = () => {
           {t("marketplace.selection.modulesCount", { count: visibleItems.length })}
         </div>
         <div className="mkp-selection-toolbar__actions">
+          {updates.length > 0 && (
+            <button
+              className="mkp-btn mkp-btn--primary"
+              disabled={isUpdating}
+              onClick={() => void onUpdateAll()}
+              type="button"
+            >
+              {isUpdating
+                ? t("marketplace.toolbar.updating")
+                : t("marketplace.toolbar.updateAll", { count: updates.length })}
+            </button>
+          )}
           <button
             className="mkp-btn mkp-btn--primary"
             disabled={isBatchEnabling || selectedCount === 0}
@@ -341,6 +384,12 @@ export const MarketplacePage = () => {
       {batchError && (
         <div className="mkp-state mkp-state--error" role="status">
           <p>{batchError}</p>
+        </div>
+      )}
+
+      {updateError && (
+        <div className="mkp-state mkp-state--error" role="status">
+          <p>{updateError}</p>
         </div>
       )}
 

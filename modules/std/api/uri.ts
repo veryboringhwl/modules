@@ -1,7 +1,7 @@
-import { toPascalCase } from "/hooks/std/text.ts";
-
-import { createApi, fromModule, selectExport } from "../core/expose.ts";
-import { byCode, byFactorySource, sourceOf } from "../core/webpack.ts";
+import { selectSource } from "../core/export.ts";
+import { createApi } from "../core/late.ts";
+import { moduleBySource, sourceOf } from "../core/match.ts";
+import { mappings } from "../core/scope.ts";
 
 export type ParsableAsURI = any;
 
@@ -187,7 +187,7 @@ type URIModule = {
   create: Create;
 };
 
-const uriModule = byFactorySource({
+const uriModule = moduleBySource({
   matches: ["Invalid Spotify URI!", "play.spotify.com/"],
   mode: "all"
 });
@@ -227,6 +227,13 @@ const getTypeFromFn = (fn: Function, typeKeys: string[]) => {
   return null;
 };
 
+const toPascalCase = (value: string) =>
+  value
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toLocaleUpperCase() + part.slice(1).toLocaleLowerCase())
+    .join("");
+
 const mapByType = (fns: Function[], typeKeys: string[]): Record<string, any> =>
   Object.fromEntries(
     fns.map((fn) => {
@@ -240,21 +247,31 @@ const mapByType = (fns: Function[], typeKeys: string[]): Record<string, any> =>
   );
 
 export const URI = createApi<URIModule>({
-  Types: fromModule(uriModule, getTypes),
-  from: fromModule(uriModule, selectExport(byCode("allowedTypes"))),
-  fromString: fromModule(uriModule, selectExport(byCode(/Argument [`\\]uri[`\\]/))),
-  idToHex: fromModule(uriModule, selectExport(byCode(/22\s*===|===\s*22/))),
-  hexToId: fromModule(uriModule, selectExport(byCode(/32\s*===|===\s*32/))),
-  urlEncode: fromModule(uriModule, selectExport(byCode(/return\s+\w+\(\w+,\s*\w+\.URI\)/))),
-  isSameIdentity: fromModule(uriModule, selectExport(byCode(/\w+\.id\s*===\s*\w+\.id/))),
-  is: fromModule(
+  Types: mappings.module("api/uri/types", uriModule, getTypes),
+  from: mappings.module("api/uri/from-uri", uriModule, selectSource("allowedTypes")),
+  fromString: mappings.module("api/uri/from-string", uriModule, selectSource(/Argument .{1,4}uri/)),
+  idToHex: mappings.module("api/uri/id-to-hex", uriModule, selectSource(/22\s*===|===\s*22/)),
+  hexToId: mappings.module("api/uri/hex-to-id", uriModule, selectSource(/32\s*===|===\s*32/)),
+  urlEncode: mappings.module(
+    "api/uri/url-encode",
     uriModule,
-    (exports): Is =>
+    selectSource(/return\s+\w+\(\w+,\s*\w+\.URI\)/)
+  ),
+  isSameIdentity: mappings.module(
+    "api/uri/is-same-identity",
+    uriModule,
+    selectSource(/\w+\.id\s*===\s*\w+\.id/)
+  ),
+  is: mappings.module(
+    "api/uri/is",
+    uriModule,
+    (exports: any): Is =>
       mapByType(getFunctionExports(exports).filter(isTestFn), getTypeKeys(exports)) as Is
   ),
-  create: fromModule(
+  create: mappings.module(
+    "api/uri/create",
     uriModule,
-    (exports): Create =>
+    (exports: any): Create =>
       mapByType(getFunctionExports(exports).filter(isCreateFn), getTypeKeys(exports)) as Create
   )
 });

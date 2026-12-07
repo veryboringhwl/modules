@@ -1,51 +1,37 @@
-import { UI } from "../components/componentLibrary.ts";
-import { Tooltip } from "../components/reactComponents.ts";
+import { replace } from "/hooks/patch.ts";
+
+import { Tooltip } from "../components/app.ts";
+import { UI } from "../components/encore.ts";
+import { getStdInternal } from "../core/internal.ts";
 import { Registry, registerRegistry } from "../core/registry.ts";
-import { transformer } from "../core/transformer.ts";
+import { createStdPatcher, deferStd } from "../core/scope.ts";
 import { React } from "../libs/react.ts";
+import { TopbarLeftButtons } from "./render.tsx";
 
-const registry = new (class extends Registry<React.ReactNode> {
-  override add(value: React.ReactNode): this {
-    refresh?.();
-    return super.add(value);
-  }
+import type { IconProps } from "../components/types.tsx";
 
-  override delete(value: React.ReactNode): boolean {
-    refresh?.();
-    return super.delete(value);
-  }
-})();
-registerRegistry("topbarLeftButton", registry);
+const registry = new Registry<React.ReactNode>();
+deferStd(registerRegistry("topbarLeftButton", registry));
 
-let refresh: React.DispatchWithoutAction | undefined;
+getStdInternal().__renderTopbarLeftButtons = () =>
+  React.createElement(TopbarLeftButtons, { registry });
 
-declare global {
-  var __renderTopbarLeftButtons: any;
-}
+const patch = createStdPatcher("std/topbar-left-button");
 
-globalThis.__renderTopbarLeftButtons = () =>
-  React.createElement(() => {
-    [, refresh] = React.useReducer((n) => n + 1, 0);
-    return <>{registry.all()}</>;
-  });
-
-transformer(
-  (emit) => (str) => {
-    str = str.replace(/("top-bar-forward-button"[^\]]*)/g, "$1,__renderTopbarLeftButtons()");
-    emit();
-
-    return str;
-  },
-  {
-    glob: /^\/xpui-snapshot\.js/
-  }
+patch.module(
+  "top-bar-forward-button",
+  "topbar-left-button",
+  replace(
+    /("top-bar-forward-button"[^\]]*)/g,
+    "$1,globalThis.__Internal.__renderTopbarLeftButtons()"
+  )
 );
 
-type TopbarLeftButtonProps = {
+export type TopbarLeftButtonProps = {
   label: string;
   disabled?: boolean;
   onClick: () => void;
-  icon?: React.ReactNode;
+  icon?: React.ReactElement<IconProps> | undefined;
   "data-testid"?: string;
 };
 
@@ -61,11 +47,11 @@ export const TopbarLeftButton = ({
       <UI.ButtonTertiary
         aria-label={label}
         condensed
-        data-testid={dataTestId}
-        disabled={disabled}
-        iconOnly={
-          React.isValidElement(icon) ? (props) => React.cloneElement(icon, props) : undefined
-        }
+        {...(dataTestId === undefined ? {} : { "data-testid": dataTestId })}
+        {...(disabled === undefined ? {} : { disabled })}
+        {...(React.isValidElement<IconProps>(icon)
+          ? { iconOnly: (props: Partial<IconProps>) => React.cloneElement(icon, props) }
+          : {})}
         onClick={onClick}
         size="medium"
       ></UI.ButtonTertiary>

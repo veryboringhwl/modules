@@ -1,12 +1,18 @@
-import { loadRemoteModules, type Module, type ModuleInstance, RootModule } from "/hooks/module.ts";
-import { compare, parse } from "/hooks/std/semver.ts";
+import { SPOTIFY_VERSION } from "/hooks/env.ts";
+import {
+  compare,
+  loadCatalogModules,
+  type Module,
+  type ModuleInstance,
+  fetchDisablePlan,
+  parse,
+  refreshLocalModules,
+  RootModule
+} from "/hooks/module.ts";
 
 import { t } from "../../../shared/i18n.ts";
-import {
-  flattenDependencyTrees,
-  getEnabledDependencies,
-  getInstanceGeneratorsDependencyCandidates
-} from "./dependencyGraph.ts";
+import { confirmDisable } from "../components/ConfirmDisableDialog.tsx";
+import { getPendingReloadActionLabel } from "../lifecycle.ts";
 
 import type {
   MarketplaceActionDescriptor,
@@ -30,10 +36,16 @@ const compareVersionsDesc = (leftVersion: string, rightVersion: string) => {
 
 const ensureRemoteCatalogLoaded = async () => {
   if (!remoteCatalogPromise) {
-    remoteCatalogPromise = loadRemoteModules().catch(() => {
-      // Keep marketplace usable with already-known modules when remote catalog fetch fails.
-      remoteCatalogPromise = null;
-    });
+    remoteCatalogPromise = loadCatalogModules()
+      .then((loaded) => {
+        if (!loaded) {
+          remoteCatalogPromise = null;
+        }
+      })
+      .catch((error) => {
+        remoteCatalogPromise = null;
+        throw error;
+      });
   }
 
   await remoteCatalogPromise;
@@ -71,7 +83,26 @@ const selectDisplayInstance = (
   }
 
   const installed = instances.find((instance) => instance.isInstalled());
-  return installed ?? instances[0];
+  return installed ?? instances[0] ?? null;
+};
+
+const buildTargetOf = (instance: ModuleInstance) => {
+  const artifact = instance.getRemoteArtifactURL();
+  const artifactTarget = artifact?.match(/\+\d+(?:\.\d+)+/)?.[0];
+  if (artifactTarget) {
+    return artifactTarget.slice(1);
+  }
+
+  return instance.getVersion().split("+")[1];
+};
+
+const shouldHydrateMetadata = (instance: ModuleInstance) => {
+  const target = buildTargetOf(instance);
+  if (!target || SPOTIFY_VERSION === "unknown") {
+    return true;
+  }
+
+  return target === SPOTIFY_VERSION;
 };
 
 const hydrateMetadata = async (instance: ModuleInstance) => {
@@ -81,41 +112,15 @@ const hydrateMetadata = async (instance: ModuleInstance) => {
 
   try {
     await instance.ensureMetadata();
-  } catch {
-    // Ignore metadata fetch failures so the marketplace can still render.
-  }
+  } catch {}
 };
 
-const displayName = (item: MarketplaceCatalogItem) => {
-  return item.metadata?.name ?? item.identifier;
+export const getDisplayName = (item: MarketplaceCatalogItem) => {
+  return item.metadata?.displayName ?? item.metadata?.name ?? item.identifier;
 };
 
 export const getCatalogKey = (item: Pick<MarketplaceCatalogItem, "identifier" | "version">) =>
   `${item.identifier}@${item.version}`;
-
-const resolveEnablePlan = async (
-  selectedItems: MarketplaceCatalogItem[]
-): Promise<ModuleInstance[]> => {
-  const enabledDependencies = getEnabledDependencies();
-  for (const item of selectedItems) {
-    enabledDependencies.delete(item.instance.getModuleIdentifier());
-  }
-
-  const selectedInstanceGenerators = selectedItems.map((item) =>
-    (async function* () {
-      yield item.instance;
-    })()
-  );
-
-  for await (const candidate of getInstanceGeneratorsDependencyCandidates(
-    selectedInstanceGenerators,
-    enabledDependencies
-  )) {
-    return flattenDependencyTrees(candidate);
-  }
-
-  throw new Error(t("marketplace.errors.resolveDependency"));
-};
 
 export const enableItemsWithDependencies = async (
   selectedItems: MarketplaceCatalogItem[]
@@ -124,21 +129,13 @@ export const enableItemsWithDependencies = async (
     return { ok: true, enabledCount: 0 };
   }
 
-  let plan: ModuleInstance[];
-  try {
-    plan = await resolveEnablePlan(selectedItems);
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : t("marketplace.errors.resolveDependency")
-    };
-  }
-
   let enabledCount = 0;
 
-  for (const instance of plan) {
+  for (const item of selectedItems) {
+    const { instance } = item;
+
     if (!instance.isInstalled()) {
-      const installed = await instance.fastInstall();
+      const installed = await instance.installFromCatalog();
       if (!installed) {
         return {
           ok: false,
@@ -150,27 +147,24 @@ export const enableItemsWithDependencies = async (
       }
     }
 
-    if (instance.isEnabled()) {
-      enabledCount += 1;
-      continue;
-    }
-
-    const enabled = await instance.getModule().fastEnable(instance);
-    if (!enabled) {
-      return {
-        ok: false,
-        error: t("marketplace.errors.enableFailed", {
-          module: instance.getIdentifier()
-        }),
-        enabledCount
-      };
+    if (!instance.isEnabled()) {
+      const enabled = await item.module.enable(instance);
+      if (!enabled) {
+        return {
+          ok: false,
+          error: t("marketplace.errors.enableFailed", {
+            module: instance.getIdentifier()
+          }),
+          enabledCount
+        };
+      }
     }
 
     enabledCount += 1;
   }
 
-  // UX contract: enabling a module should make it run immediately.
-  // Loading selected modules recursively loads their dependencies.
+  await refreshLocalModules();
+
   for (const item of selectedItems) {
     const enabledInstance = item.module.getEnabledInstance();
     if (!enabledInstance) {
@@ -184,6 +178,13 @@ export const enableItemsWithDependencies = async (
     }
 
     if (enabledInstance.isLoaded()) {
+      continue;
+    }
+
+    if (
+      enabledInstance.metadata?.entries.patches !== undefined ||
+      enabledInstance.metadata?.entries.preload !== undefined
+    ) {
       continue;
     }
 
@@ -227,7 +228,11 @@ export const loadMarketplaceCatalog = async (): Promise<MarketplaceCatalogItem[]
     })
     .filter((item): item is MarketplaceCatalogItem => item !== null);
 
-  await Promise.allSettled(items.map((item) => hydrateMetadata(item.instance)));
+  await Promise.allSettled(
+    items
+      .filter((item) => shouldHydrateMetadata(item.instance))
+      .map((item) => hydrateMetadata(item.instance))
+  );
 
   return items
     .map((item) => ({
@@ -236,7 +241,7 @@ export const loadMarketplaceCatalog = async (): Promise<MarketplaceCatalogItem[]
       version: item.instance.getVersion()
     }))
     .sort((left, right) => {
-      const nameCmp = displayName(left).localeCompare(displayName(right), undefined, {
+      const nameCmp = getDisplayName(left).localeCompare(getDisplayName(right), undefined, {
         sensitivity: "base"
       });
       if (nameCmp !== 0) {
@@ -247,27 +252,48 @@ export const loadMarketplaceCatalog = async (): Promise<MarketplaceCatalogItem[]
     });
 };
 
+export const getActionLabel = (kind: MarketplaceActionKind): string => {
+  switch (kind) {
+    case "install":
+      return t("marketplace.actions.install");
+    case "enable":
+      return t("marketplace.actions.enable");
+    case "disable":
+      return t("marketplace.actions.disable");
+    case "load":
+      return t("marketplace.actions.load");
+    case "unload":
+      return t("marketplace.actions.unload");
+    case "uninstall":
+      return t("marketplace.actions.uninstall");
+    case "forget":
+      return t("marketplace.actions.forget");
+    case "none":
+      return "";
+  }
+};
+
 export const getPrimaryAction = (item: MarketplaceCatalogItem): MarketplaceActionDescriptor => {
   if (item.instance.isEnabled()) {
-    return { kind: "disable", label: t("marketplace.actions.disable") };
+    return { kind: "disable", label: getActionLabel("disable") };
   }
 
-  if (!item.instance.isInstalled()) {
-    return { kind: "enable", label: t("marketplace.actions.enable") };
+  if (item.instance.isInstalled()) {
+    return { kind: "enable", label: getActionLabel("enable") };
   }
 
-  return { kind: "enable", label: t("marketplace.actions.enable") };
+  return { kind: "install", label: getActionLabel("install") };
 };
 
 export const getSecondaryAction = (
   item: MarketplaceCatalogItem
 ): MarketplaceActionDescriptor | null => {
   if (item.instance.isInstalled()) {
-    return { kind: "delete", label: t("marketplace.actions.uninstall") };
+    return { kind: "uninstall", label: getActionLabel("uninstall") };
   }
 
-  if (item.instance.canInstallRemove()) {
-    return { kind: "remove", label: t("marketplace.actions.forget") };
+  if (item.instance.canForget()) {
+    return { kind: "forget", label: getActionLabel("forget") };
   }
 
   return null;
@@ -283,14 +309,19 @@ export const getRuntimeAction = (
   if (item.instance.isLoaded()) {
     return {
       kind: "unload",
-      label: t("marketplace.actions.unload"),
+      label: getActionLabel("unload"),
       disabled: !item.instance.canUnload()
     };
   }
 
+  const pendingReloadLabel = getPendingReloadActionLabel(item.instance);
+  if (pendingReloadLabel !== null) {
+    return { kind: "none", label: pendingReloadLabel, disabled: true };
+  }
+
   return {
     kind: "load",
-    label: t("marketplace.actions.load"),
+    label: getActionLabel("load"),
     disabled: !item.instance.canLoad()
   };
 };
@@ -308,9 +339,22 @@ const ensureUnloaded = async (instance: ModuleInstance): Promise<boolean> => {
   return !instance.isLoaded();
 };
 
-const disableInstance = async (item: MarketplaceCatalogItem): Promise<boolean> => {
+export type MarketplaceActionOutcome = boolean | "canceled";
+
+const disableInstance = async (item: MarketplaceCatalogItem): Promise<MarketplaceActionOutcome> => {
   if (!item.instance.isEnabled()) {
     return true;
+  }
+
+  const dependants = await fetchDisablePlan(item.identifier);
+  let cascade = false;
+
+  if (dependants.length) {
+    const confirmed = await confirmDisable(item.identifier, dependants);
+    if (!confirmed) {
+      return "canceled";
+    }
+    cascade = true;
   }
 
   if (!(await ensureUnloaded(item.instance))) {
@@ -321,11 +365,17 @@ const disableInstance = async (item: MarketplaceCatalogItem): Promise<boolean> =
     return false;
   }
 
-  return await item.module.disable();
+  return await item.module.disable(cascade);
 };
 
-const deleteInstance = async (item: MarketplaceCatalogItem): Promise<boolean> => {
-  if (!(await disableInstance(item))) {
+const uninstallInstance = async (
+  item: MarketplaceCatalogItem
+): Promise<MarketplaceActionOutcome> => {
+  const disabled = await disableInstance(item);
+  if (disabled === "canceled") {
+    return "canceled";
+  }
+  if (!disabled) {
     return false;
   }
 
@@ -333,12 +383,12 @@ const deleteInstance = async (item: MarketplaceCatalogItem): Promise<boolean> =>
     return false;
   }
 
-  if (item.instance.canDelete()) {
-    return !!(await item.instance.fastDelete());
+  if (item.instance.canUninstall()) {
+    return !!(await item.instance.uninstall());
   }
 
-  if (item.instance.canInstallRemove()) {
-    return !!(await item.instance.remove());
+  if (item.instance.canForget()) {
+    return !!(await item.instance.forget());
   }
 
   return false;
@@ -347,21 +397,18 @@ const deleteInstance = async (item: MarketplaceCatalogItem): Promise<boolean> =>
 export const executeMarketplaceAction = async (
   item: MarketplaceCatalogItem,
   actionKind: MarketplaceActionKind
-): Promise<boolean> => {
+): Promise<MarketplaceActionOutcome> => {
   switch (actionKind) {
-    case "add": {
-      if (!item.instance.canAdd()) {
-        return item.instance.isLocal();
-      }
-
-      return !!(await item.instance.add());
-    }
     case "install": {
       if (item.instance.isInstalled()) {
         return true;
       }
 
-      return !!(await item.instance.fastInstall());
+      const installed = await item.instance.installFromCatalog();
+      if (installed) {
+        await refreshLocalModules();
+      }
+      return !!installed;
     }
     case "enable": {
       const result = await enableItemsWithDependencies([item]);
@@ -395,23 +442,36 @@ export const executeMarketplaceAction = async (
 
       return !!(await item.instance.unload());
     }
-    case "delete": {
-      return await deleteInstance(item);
+    case "uninstall": {
+      return await uninstallInstance(item);
     }
-    case "remove": {
+    case "forget": {
       if (item.instance.isInstalled()) {
+        const disabled = await disableInstance(item);
+        if (disabled === "canceled") {
+          return "canceled";
+        }
+        if (!disabled) {
+          return false;
+        }
+
         if (!(await ensureUnloaded(item.instance))) {
           return false;
         }
 
-        const removed = await item.instance.fastRemove();
-        if (removed) {
+        if (item.instance.canUninstall()) {
+          if (!(await item.instance.uninstall())) {
+            return false;
+          }
+        }
+
+        if (item.instance.canForget() && (await item.instance.forget())) {
           return true;
         }
       }
 
-      if (item.instance.canInstallRemove()) {
-        return !!(await item.instance.remove());
+      if (item.instance.canForget()) {
+        return !!(await item.instance.forget());
       }
 
       return false;

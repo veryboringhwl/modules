@@ -1,9 +1,11 @@
+import { applyModuleUpdates, fetchModuleUpdates, type ModuleUpdateInfo } from "/hooks/module.ts";
 import { React } from "/modules/std/libs/index.ts";
 
 import { t } from "../../../shared/i18n.ts";
 import {
   enableItemsWithDependencies,
   executeMarketplaceAction,
+  getActionLabel,
   getCatalogKey,
   getPrimaryAction,
   getRuntimeAction,
@@ -15,29 +17,6 @@ import type { MarketplaceActionKind, MarketplaceCatalogItem } from "../types.ts"
 
 const getActionKey = (item: MarketplaceCatalogItem) => {
   return getCatalogKey(item);
-};
-
-const getActionLabel = (actionKind: MarketplaceActionKind) => {
-  switch (actionKind) {
-    case "add":
-      return t("marketplace.actions.add");
-    case "install":
-      return t("marketplace.actions.install");
-    case "enable":
-      return t("marketplace.actions.enable");
-    case "disable":
-      return t("marketplace.actions.disable");
-    case "load":
-      return t("marketplace.actions.load");
-    case "unload":
-      return t("marketplace.actions.unload");
-    case "delete":
-      return t("marketplace.actions.delete");
-    case "remove":
-      return t("marketplace.actions.remove");
-    case "none":
-      return "";
-  }
 };
 
 export const useMarketplaceCatalog = () => {
@@ -52,6 +31,9 @@ export const useMarketplaceCatalog = () => {
   const [isBatchEnabling, setIsBatchEnabling] = React.useState(false);
   const [batchError, setBatchError] = React.useState<string | null>(null);
   const [batchMessage, setBatchMessage] = React.useState<string | null>(null);
+  const [updates, setUpdates] = React.useState<ModuleUpdateInfo[]>([]);
+  const [isUpdating, setIsUpdating] = React.useState(false);
+  const [updateError, setUpdateError] = React.useState<string | null>(null);
 
   const applyPreferredVersions = React.useCallback(
     (catalogItems: MarketplaceCatalogItem[]) => {
@@ -86,6 +68,12 @@ export const useMarketplaceCatalog = () => {
     try {
       const nextItems = await loadMarketplaceCatalog();
       setItems(applyPreferredVersions(nextItems));
+
+      try {
+        setUpdates(await fetchModuleUpdates());
+      } catch {
+        setUpdates([]);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : t("marketplace.errors.loadCatalog");
       setErrorMessage(message);
@@ -118,6 +106,10 @@ export const useMarketplaceCatalog = () => {
       try {
         const hasSucceeded = await executeMarketplaceAction(item, actionKind);
 
+        if (hasSucceeded === "canceled") {
+          return;
+        }
+
         if (!hasSucceeded) {
           const message = t("marketplace.errors.actionFailed", {
             action: getActionLabel(actionKind) || actionKind,
@@ -145,6 +137,23 @@ export const useMarketplaceCatalog = () => {
     },
     [refresh]
   );
+
+  const updateAll = React.useCallback(async () => {
+    setIsUpdating(true);
+    setUpdateError(null);
+
+    try {
+      const applied = await applyModuleUpdates();
+      setUpdates([]);
+      await refresh();
+      return applied;
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : t("marketplace.errors.updateFailed"));
+      return [];
+    } finally {
+      setIsUpdating(false);
+    }
+  }, [refresh]);
 
   const isActionPending = React.useCallback(
     (item: MarketplaceCatalogItem) => pendingActionKey === getActionKey(item),
@@ -267,7 +276,7 @@ export const useMarketplaceCatalog = () => {
     try {
       const result = await enableItemsWithDependencies(selectedItems);
       if (!result.ok) {
-        const message = result.error ?? t("marketplace.errors.resolveDependency");
+        const message = result.error ?? t("marketplace.errors.runModuleAction");
         setBatchError(message);
         return;
       }
@@ -291,6 +300,10 @@ export const useMarketplaceCatalog = () => {
     isLoading,
     errorMessage,
     refresh,
+    updates,
+    isUpdating,
+    updateError,
+    updateAll,
     runAction,
     isActionPending,
     getPrimaryAction,

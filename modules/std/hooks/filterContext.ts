@@ -1,9 +1,11 @@
-import { resolveInto } from "../core/webpack.ts";
+import { mappings } from "../core/scope.ts";
 
 export let FilterContext: any;
 
-resolveInto<any>(
-  (v) => v !== null && typeof v === "object" && (v as any)._currentValue2?.setFilter,
+mappings.onExport<any>(
+  "hooks/filter-context",
+  (value) =>
+    value !== null && typeof value === "object" && (value as any)._currentValue2?.setFilter,
   (value) => {
     FilterContext = value;
   }

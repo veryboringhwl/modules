@@ -10,14 +10,13 @@ export interface MarketplaceCatalogItem {
 }
 
 export type MarketplaceActionKind =
-  | "add"
   | "install"
   | "enable"
   | "disable"
   | "load"
   | "unload"
-  | "delete"
-  | "remove"
+  | "uninstall"
+  | "forget"
   | "none";
 
 export interface MarketplaceActionDescriptor {
