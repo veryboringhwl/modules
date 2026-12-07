@@ -2,9 +2,14 @@
   "$schema": "../../metadata.schema.json",
   "name": "marketplace",
   "displayName": "Marketplace",
-  "tags": ["app", "marketplace"],
-  "version": "0.1.0",
-  "authors": ["veryboringhwl"],
+  "tags": [
+    "app",
+    "marketplace"
+  ],
+  "version": "0.1.1",
+  "authors": [
+    "veryboringhwl"
+  ],
   "description": "marketplace for Spicetify v3.",
   "readme": "./assets/README.md",
   "preview": "./assets/preview.png",
