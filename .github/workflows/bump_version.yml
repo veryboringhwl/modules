@@ -33,7 +33,7 @@ jobs:
         id: version
         run: bun run bump ${{ inputs.bump }} ${{ inputs.modules }}
 
-      - uses: IAreKyleW00t/verified-bot-commit@v2.3.3
+      - uses: IAreKyleW00t/verified-bot-commit@v2.3.7
         with:
           message: "chore: bump to v${{ steps.version.outputs.version }}"
           ref: refs/heads/main
