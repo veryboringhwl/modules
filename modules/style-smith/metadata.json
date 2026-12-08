@@ -1,19 +1,10 @@
 {
   "$schema": "../../metadata.schema.json",
   "name": "style-smith",
-  "tags": [
-    "extension",
-    "theming",
-    "color",
-    "palette",
-    "configlet"
-  ],
+  "tags": ["extension", "theming", "color", "palette", "configlet"],
   "preview": "./assets/PREVIEW.png",
   "version": "0.3.1",
-  "authors": [
-    "Delusoire",
-    "harbassan"
-  ],
+  "authors": ["Delusoire", "harbassan"],
   "description": "Create custom color palettes and CSS configlets for any theme.",
   "readme": "./assets/README.md",
   "entries": {
