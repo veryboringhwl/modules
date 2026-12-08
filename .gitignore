@@ -7,6 +7,5 @@
 /modules/lyrics-plus
 
 node_modules/
-/types/hooks/
 /types/std/
 /types/style-smith/

@@ -8,7 +8,7 @@
     "types": ["node"],
     "paths": {
       "/modules/*": ["./modules/*"],
-      "/hooks/*": ["../hooks/*"]
+      "/hooks/*": ["./types/hooks/*"]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true,
