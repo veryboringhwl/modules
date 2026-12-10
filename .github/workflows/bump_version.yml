@@ -33,6 +33,9 @@ jobs:
         id: version
         run: bun run bump ${{ inputs.bump }} ${{ inputs.modules }}
 
+      - name: Format metadata
+        run: bun run fmt
+
       - uses: IAreKyleW00t/verified-bot-commit@v2.3.7
         with:
           message: "chore: bump to v${{ steps.version.outputs.version }}"

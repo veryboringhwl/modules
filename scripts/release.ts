@@ -11,6 +11,13 @@ const downloadBase = option("--download-base-url") ?? process.env["MODULES_DOWNL
 const catalog = option("--catalog") ?? process.env["MODULES_CATALOG"] ?? "vault.json";
 const rest: string[] = [];
 
+if (!downloadBase) {
+  console.error(
+    "A release needs a public download base URL. Pass --download-base-url or set MODULES_DOWNLOAD_BASE. Use bun run build for local builds."
+  );
+  process.exit(1);
+}
+
 for (let index = 2; index < process.argv.length; index += 1) {
   const value = process.argv[index]!;
   if (value === "--download-base-url" || value === "--catalog") {

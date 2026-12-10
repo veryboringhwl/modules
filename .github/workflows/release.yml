@@ -9,37 +9,48 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
+
+concurrency:
+  group: release-modules-${{ inputs.tag }}
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out modules
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: oven-sh/setup-bun@v2
 
-      - name: Install creator
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download --repo veryboringhwl/creator \
-            --pattern 'creator-linux-x86_64' \
-            --pattern 'creator-linux-x86_64.sha256' \
-            --dir creator-bin \
-            --clobber
-          expected=$(cut -d' ' -f1 creator-bin/creator-linux-x86_64.sha256)
-          actual=$(sha256sum creator-bin/creator-linux-x86_64 | cut -d' ' -f1)
-          test "$expected" = "$actual"
-          chmod +x creator-bin/creator-linux-x86_64
+      - parallel:
+          - name: Download creator release
+            env:
+              GH_TOKEN: ${{ secrets.CREATOR_TOKEN || github.token }}
+            run: |
+              mkdir -p creator-bin
+              gh release download --repo veryboringhwl/creator \
+                --pattern 'creator-linux-x86_64' \
+                --pattern 'creator-linux-x86_64.sha256' \
+                --dir creator-bin \
+                --clobber
+              expected=$(cut -d' ' -f1 creator-bin/creator-linux-x86_64.sha256)
+              actual=$(sha256sum creator-bin/creator-linux-x86_64 | cut -d' ' -f1)
+              test "$expected" = "$actual"
+              chmod +x creator-bin/creator-linux-x86_64
+          - name: Install modules
+            run: bun install --frozen-lockfile
 
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Check
-        run: |
-          bun run lint
-          bun run check
+      - parallel:
+          - name: Lint
+            run: bun run lint
+          - name: Check
+            run: bun run check
 
       - name: Build, checksum and catalog
         env:
@@ -57,24 +68,16 @@ jobs:
             vault.json
           fail_on_unmatched_files: true
 
-      - name: Open catalog PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+      - name: Commit catalog
         run: |
-          branch="catalog/${TAG}-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$branch"
           git add vault.json
           if git diff --cached --quiet -- vault.json; then
             echo "catalog already up to date"
             exit 0
           fi
-          git commit -m "catalog: v${TAG}"
-          git push origin "$branch"
-          gh pr create \
-            --base main \
-            --head "$branch" \
-            --title "catalog: v${TAG}" \
-            --body "Publishes the module artifacts for v${TAG}. Every module declares its supported Spotify versions in metadata.json. Existing catalog versions are append-only; this PR only adds new artifacts. Review the source changes and verify every artifact checksum before merging. The artifacts are published at ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${TAG}."
+          git commit -m "catalog: v${{ inputs.tag }}"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
