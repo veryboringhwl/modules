@@ -1,7 +1,6 @@
 /dist/
 
 /modules/*/**/*.js
-/modules/*/**/*.css
 /modules/*/timestamp
 
 /modules/lyrics-plus

@@ -1,0 +1,89 @@
+:root {
+  --min-custom-navlink-count: 2;
+  --max-custom-navlink-count: 4;
+  --navlink-hover-scale-boost: 0.04;
+  --navlink-size: 48px;
+}
+
+.navlinks-scrollable_container {
+  -webkit-app-region: no-drag;
+  min-width: calc(
+    var(--navlink-size) * var(--min-custom-navlink-count) + 8px *
+      (var(--max-custom-navlink-count) - 1)
+  );
+  max-width: calc(
+    var(--navlink-size) * var(--max-custom-navlink-count) + 8px *
+      (var(--max-custom-navlink-count) - 1)
+  );
+}
+
+.navlinks-scrollable_container > :nth-child(1) {
+  overflow-y: hidden;
+  padding: calc(var(--navlink-size) * var(--navlink-hover-scale-boost));
+}
+
+.navlinks-scrollable_container > :nth-child(1) [role="presentation"] {
+  display: flex;
+  flex-direction: row;
+}
+
+.navlinks-scrollable_container > :nth-child(2) {
+  align-items: center;
+}
+
+.std-modal__container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(90vw, 720px);
+  max-height: min(80vh, 720px);
+  padding: 24px;
+  overflow: hidden;
+}
+
+.std-modal__container--large {
+  width: min(92vw, 960px);
+  max-height: min(86vh, 860px);
+}
+
+.std-modal__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.std-modal__close {
+  flex-shrink: 0;
+}
+
+.std-modal__content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.std-topNavBar__root {
+  pointer-events: all;
+}
+
+.std-topNavBar,
+.std-topNavBar__content {
+  width: 100%;
+}
+
+.std-topNavBar__content {
+  display: flex;
+}
+
+.std-topNavBar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.std-topNavBar__chip {
+  display: inline-flex;
+}

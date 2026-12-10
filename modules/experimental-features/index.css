@@ -1,0 +1,51 @@
+.exp-features__container {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 1240px);
+  height: min(86vh, 900px);
+  min-height: 0;
+  padding-top: 20px;
+  overflow: hidden;
+  background: var(--background-base, #121212);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 50%);
+}
+
+.exp-features__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 24px 16px;
+}
+
+.exp-features__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  color: var(--text-subdued);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+}
+
+.exp-features__close:hover {
+  color: var(--text-base);
+  background: var(--background-tinted-highlight);
+}
+
+.exp-features__panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 24px 24px;
+  overflow-y: auto;
+}
+
+.exp-features__panel > * {
+  flex: 1;
+  min-height: 0;
+}
