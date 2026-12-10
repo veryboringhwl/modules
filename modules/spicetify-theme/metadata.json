@@ -2,16 +2,10 @@
   "$schema": "../../metadata.schema.json",
   "name": "spicetify-theme",
   "displayName": "Spicetify",
-  "tags": [
-    "theme",
-    "spicetify",
-    "color"
-  ],
+  "tags": ["theme", "spicetify", "color"],
   "preview": "./assets/preview.png",
   "version": "0.1.4",
-  "authors": [
-    "spicetify"
-  ],
+  "authors": ["spicetify"],
   "description": "The Spicetify color scheme for Spotify.",
   "readme": "./assets/README.md",
   "entries": {

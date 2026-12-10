@@ -2,14 +2,8 @@
   "$schema": "../../metadata.schema.json",
   "name": "adblock",
   "description": "Disable ads",
-  "authors": [
-    "veryboringhwl"
-  ],
-  "tags": [
-    "extension",
-    "adblock",
-    "ads"
-  ],
+  "authors": ["veryboringhwl"],
+  "tags": ["extension", "adblock", "ads"],
   "version": "0.1.4",
   "readme": "./assets/README.md",
   "preview": "./assets/preview.png",

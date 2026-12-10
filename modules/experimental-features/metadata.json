@@ -2,15 +2,10 @@
   "$schema": "../../metadata.schema.json",
   "name": "experimental-features",
   "displayName": "Experimental Features",
-  "tags": [
-    "extension",
-    "Experiments"
-  ],
+  "tags": ["extension", "experiments"],
   "preview": "./assets/preview.png",
   "version": "0.1.4",
-  "authors": [
-    "veryboringhwl"
-  ],
+  "authors": ["veryboringhwl"],
   "description": "test",
   "readme": "./assets/README.md",
   "entries": {
